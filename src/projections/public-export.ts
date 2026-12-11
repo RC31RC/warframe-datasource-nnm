@@ -377,6 +377,28 @@ function appendTranslations(
   sourceByPath: Map<string, DatasetFileInput>,
   iconUrls: Map<string, string>,
 ): void {
+  const { items, inputPaths } = itemTranslations(sourceByPath, iconUrls);
+  appendProjection(output, sourceByPath, "catalog/i18n/items.json", items, inputPaths, Object.keys(items).length);
+}
+
+/** 用掉落表的同一份物品索引规则检查双语身份，不以不同语言的文件版本号推断缺失。 */
+export function missingPublicExportItemLocales(rawFiles: DatasetFileInput[]): string[] {
+  const { items } = itemTranslations(new Map(rawFiles.map((file) => [file.path, file])), new Map());
+  const missing: string[] = [];
+  for (const [identity, entry] of Object.entries(items)) {
+    for (const locale of LOCALES) {
+      if (entry && typeof entry === "object" && !Array.isArray(entry) && !Object.hasOwn(entry, locale)) {
+        missing.push(`${identity}/${locale}`);
+      }
+    }
+  }
+  return missing;
+}
+
+function itemTranslations(
+  sourceByPath: Map<string, DatasetFileInput>,
+  iconUrls: Map<string, string>,
+): { items: Record<string, JsonValue>; inputPaths: string[] } {
   const items: Record<string, JsonValue> = {};
   const recipesByLocale: Record<string, JsonObject[]> = {};
   const inputPaths: string[] = [];
@@ -444,7 +466,7 @@ function appendTranslations(
     }
   }
 
-  appendProjection(output, sourceByPath, "catalog/i18n/items.json", items, inputPaths, Object.keys(items).length);
+  return { items, inputPaths };
 }
 
 /** 读取某个语言版本的 6 个官方 Export 文件，并按翻译字段归类。 */

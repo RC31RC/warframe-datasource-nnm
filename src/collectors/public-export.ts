@@ -21,7 +21,7 @@ interface IndexEntry {
   upstreamRevision: string;
 }
 
-export async function collectPublicExport(now = new Date()): Promise<DatasetFileInput[]> {
+export async function collectPublicExport(now = new Date(), preferAlternateIndex = false): Promise<DatasetFileInput[]> {
   const files: DatasetFileInput[] = [];
   const capturedAt = now.toISOString();
   const downloadJobs: Array<{
@@ -31,7 +31,7 @@ export async function collectPublicExport(now = new Date()): Promise<DatasetFile
   }> = [];
 
   for (const locale of LOCALES) {
-    const { compressed, indexUrl, entries } = await fetchPublicExportIndex(locale);
+    const { compressed, indexUrl, entries } = await fetchPublicExportIndex(locale, preferAlternateIndex);
     const localizedEntries = [...entries.values()].filter((entry) =>
       entry.fileName.endsWith(`_${locale}.json`) && !entry.fileName.startsWith("ExportManifest_"),
     );
@@ -109,7 +109,7 @@ export async function collectPublicExport(now = new Date()): Promise<DatasetFile
 }
 
 /** Accept an official host only after its response has decompressed and passed index validation. */
-export async function fetchPublicExportIndex(locale: (typeof LOCALES)[number]): Promise<{
+export async function fetchPublicExportIndex(locale: (typeof LOCALES)[number], preferAlternate = false): Promise<{
   compressed: Buffer; indexUrl: string; entries: Map<string, IndexEntry>;
 }> {
   const primary = config.publicExportIndexUrl.replace("{language}", locale);
@@ -121,7 +121,7 @@ export async function fetchPublicExportIndex(locale: (typeof LOCALES)[number]): 
     headers: { accept: "application/x-lzma", "accept-encoding": "identity" },
   };
   const errors: Error[] = [];
-  for (const indexUrl of new Set([primary, fallback])) {
+  for (const indexUrl of new Set(preferAlternate ? [fallback, primary] : [primary, fallback])) {
     let compressed: Buffer | undefined;
     try {
       compressed = await fetchBytes(indexUrl, options);

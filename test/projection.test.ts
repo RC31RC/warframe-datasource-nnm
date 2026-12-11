@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { projectPublicExport } from "../src/projections/public-export.js";
+import { missingPublicExportItemLocales, projectPublicExport } from "../src/projections/public-export.js";
 import type { DatasetFileInput, SourceMetadata } from "../src/domain/contracts.js";
 
 test("projects bilingual entities with parent-owned nested children", () => {
@@ -53,6 +53,17 @@ test("projects bilingual entities with parent-owned nested children", () => {
   const modFile = output.find((candidate) => candidate.path === "catalog/upgrades/mods.json");
   assert.ok(modFile);
   assert.deepEqual(modFile.source.derivedFrom, ["public-export/en/ExportUpgrades_en.json"]);
+});
+
+test("reports each missing locale before a Public Export snapshot is handed to drops", () => {
+  const files = makeRawFiles();
+  assert.deepEqual(missingPublicExportItemLocales(files), []);
+  const clipped = files.map((file) => file.path === "public-export/en/ExportRelicArcane_en.json"
+    ? { ...file, content: JSON.stringify({ ExportRelicArcane: [] }) } : file);
+  assert.deepEqual(missingPublicExportItemLocales(clipped).sort(), [
+    "/Lotus/Types/Game/Projections/TestRelic/en",
+    "/Lotus/Upgrades/CosmeticEnhancers/TestArcane/en",
+  ]);
 });
 
 test("rejects conflicting same-build ability definitions instead of selecting one", () => {

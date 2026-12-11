@@ -1,6 +1,7 @@
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { createHash } from "node:crypto";
+import { setTimeout as wait } from "node:timers/promises";
 import { collectOfficialMedia } from "../collectors/official-media.js";
 import { collectPublicExport } from "../collectors/public-export.js";
 import { collectMarketItems, collectRivenAttributes, collectRivenWeapons } from "../collectors/market.js";
@@ -8,16 +9,18 @@ import { collectPlusExports } from "../collectors/plus.js";
 import { collectDropTables } from "../collectors/droptables.js";
 import { collectUsageData } from "../collectors/usage.js";
 import { collectLanguagesBinData } from "../collectors/languages.js";
+import { missingPublicExportItemLocales } from "../projections/public-export.js";
 import type { DatasetFileInput } from "../domain/contracts.js";
 
 type Entry = Omit<DatasetFileInput, "content"> & { sha256: string };
 const hash = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
+const PUBLIC_EXPORT_SYNC_WAIT_MS = 30_000;
 
 /** Freeze acquired inputs before projection, so failed builds can be replayed without more network calls. */
 export async function acquire(directory: string): Promise<DatasetFileInput[]> {
   await mkdir(directory, { recursive: true });
   const jobs = [
-    ["public-export", () => collectPublicExport()], ["market-items", () => collectMarketItems()],
+    ["public-export", collectBilingualPublicExport], ["market-items", () => collectMarketItems()],
     ["riven-attributes", () => collectRivenAttributes()], ["riven-weapons", () => collectRivenWeapons()],
     ["plus", () => collectPlusExports()],
     ["official-media", () => collectOfficialMedia()], ["drops", () => collectDropTables()], ["usage", () => collectUsageData()],
@@ -25,7 +28,11 @@ export async function acquire(directory: string): Promise<DatasetFileInput[]> {
   ] as const;
   const results = await Promise.allSettled(jobs.map(async ([name, collect]) => {
     const jobIndex = join(directory, `${name}.index.json`);
-    try { return await loadIndex(directory, jobIndex); } catch (error) {
+    try {
+      const frozen = await loadIndex(directory, jobIndex);
+      if (name !== "public-export" || missingPublicExportItemLocales(frozen).length === 0) return frozen;
+      console.warn("[public-export] Frozen inputs are missing bilingual records; refreshing the official snapshot");
+    } catch (error) {
       if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
     }
     console.log(`Acquiring ${name}`);
@@ -47,6 +54,19 @@ export async function acquire(directory: string): Promise<DatasetFileInput[]> {
   const files = results.flatMap((result) => result.status === "fulfilled" ? result.value : []);
   await writeFile(join(directory, "inputs.json"), JSON.stringify(files.map(({ content, ...file }) => ({ ...file, sha256: hash(Buffer.from(content)) })), null, 2));
   return files;
+}
+
+/** 官方分发站会在更新后落后一门语言。先切换官方索引，再给两个版本短暂同步时间。 */
+async function collectBilingualPublicExport(): Promise<DatasetFileInput[]> {
+  let missing: string[] = [];
+  for (const attempt of [0, 1, 2]) {
+    if (attempt === 2) await wait(PUBLIC_EXPORT_SYNC_WAIT_MS);
+    const files = await collectPublicExport(new Date(), attempt > 0);
+    missing = missingPublicExportItemLocales(files);
+    if (missing.length === 0) return files;
+    console.warn(`[public-export] Attempt ${attempt + 1}: ${missing.length} missing localized items: ${missing.slice(0, 6).join(", ")}`);
+  }
+  throw new Error(`Public Export locales are still out of sync: ${missing.slice(0, 6).join(", ")}`);
 }
 
 export async function loadInputs(directory: string): Promise<DatasetFileInput[]> {
