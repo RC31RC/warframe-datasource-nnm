@@ -368,7 +368,10 @@ function itemReference(
     ...(details?.iconUrl ? { iconUrl: details.iconUrl } : {}),
     ...(count === undefined ? {} : { count }),
     identityResolution: candidates.length === 1 ? "unique" : candidates.length > 1 ? "ambiguous" : "unresolved",
-    ...(candidates.length > 1 ? { candidateUniqueNames: candidates } : {}),
+    // 奖励的同名候选使用与鱼类、紫卡奖池相同的已发布结构。
+    ...(candidates.length > 1 && row
+      ? { candidates: candidates.map((id) => ({ uniqueName: id, ...(indexes.byIdentity.get(id) ?? {}) })) } : {}),
+    ...(candidates.length > 1 && !row ? { candidateUniqueNames: candidates } : {}),
   };
 }
 

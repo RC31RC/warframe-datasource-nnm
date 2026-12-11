@@ -15,10 +15,21 @@ function raw(path: string, content: unknown): DatasetFileInput {
 test("builds the WorldState codebook from official regions, Plus, and language tables", () => {
   const publicExportFiles = [
     raw("public-export/en/ExportRegions_en.json", {
-      ExportRegions: [{ uniqueName: "SolNode94", name: "Apollodorus", systemName: "Mercury", systemIndex: 0 }],
+      ExportRegions: [
+        { uniqueName: "SolNode94", name: "Apollodorus", systemName: "Mercury", systemIndex: 0, minEnemyLevel: 6 },
+        { uniqueName: "TauNode152", name: "Ooid", systemName: "Perita", systemIndex: 26,
+          missionIndex: 2, factionIndex: 2, minEnemyLevel: 70, maxEnemyLevel: 75, nodeType: 0, masteryReq: 0 },
+        { uniqueName: "TauNode156", name: "Basalt", systemName: "Perita", systemIndex: 26, missionIndex: 48 },
+        { uniqueName: "TauNode112", name: "Mayhem", systemName: "FORNAX", systemIndex: 25, missionIndex: 49 },
+        { uniqueName: "TauNode120", name: "Racket", systemName: "FORNAX", systemIndex: 25, missionIndex: 47 },
+      ],
     }),
     raw("public-export/zh/ExportRegions_zh.json", {
-      ExportRegions: [{ uniqueName: "SolNode94", name: "阿波罗多罗斯", systemName: "水星", systemIndex: 0 }],
+      ExportRegions: [
+        { uniqueName: "SolNode94", name: "阿波罗多罗斯", systemName: "水星", systemIndex: 0 },
+        { uniqueName: "TauNode152", name: "卵石", systemName: "佩里塔", systemIndex: 26 },
+        { uniqueName: "TauNode155", name: "珊瑚石", systemName: "佩里塔", systemIndex: 26, missionIndex: 9999 },
+      ],
     }),
     raw("public-export/en/ExportResources_en.json", {
       ExportResources: [{ uniqueName: "/Lotus/Types/Items/MiscItems/Ferrite", name: "Ferrite" }],
@@ -86,7 +97,7 @@ test("builds the WorldState codebook from official regions, Plus, and language t
       },
     }),
     raw("plus/ExportMissionTypes.json", {
-      MT_SURVIVAL: { name: "/Lotus/Language/Missions/MissionName_Survival" },
+      MT_SURVIVAL: { name: "/Lotus/Language/Missions/MissionName_Survival", index: 2 },
     }),
     raw("plus/ExportFactions.json", {
       FC_GRINEER: { name: "/Lotus/Language/Game/Faction_GrineerUC" },
@@ -103,6 +114,9 @@ test("builds the WorldState codebook from official regions, Plus, and language t
       "/Lotus/Language/Locations/NemesisShowdownNodeInfested": "TECHNOCYTE CODA CONCERT",
       "/Lotus/Language/Locations/Earth_SPACE": "Earth Proxima",
       "/Lotus/Language/Missions/MissionName_Survival": "Survival",
+      "/Lotus/Language/Missions/MissionName_ConvoyDefense": "CONVOY",
+      "/Lotus/Language/Missions/MissionName_Racket": "Racket",
+      "/Lotus/Language/Missions/MissionName_Mayhem": "Mayhem",
       "/Lotus/Language/Game/Faction_GrineerUC": "Grineer",
       "/Lotus/Language/Game/Faction_InfestationUC": "Infested",
       "/Lotus/Language/Syndicates/ArbitersName": "Arbiters of Hexis",
@@ -115,6 +129,9 @@ test("builds the WorldState codebook from official regions, Plus, and language t
       "/Lotus/Language/Locations/NemesisShowdownNodeInfested": "科技细胞终幕者演唱会",
       "/Lotus/Language/Locations/Earth_SPACE": "地球比邻星",
       "/Lotus/Language/Missions/MissionName_Survival": "生存",
+      "/Lotus/Language/Missions/MissionName_ConvoyDefense": "护送车队",
+      "/Lotus/Language/Missions/MissionName_Racket": "黑产",
+      "/Lotus/Language/Missions/MissionName_Mayhem": "作乱",
       "/Lotus/Language/Game/Faction_GrineerUC": "Grineer",
       "/Lotus/Language/Game/Faction_InfestationUC": "疫变感染体",
       "/Lotus/Language/Syndicates/ArbitersName": "均衡仲裁者",
@@ -142,6 +159,25 @@ test("builds the WorldState codebook from official regions, Plus, and language t
   assert.equal(nodeMap.SolNode94?.systemName, "Mercury");
   assert.equal(nodeMap.SolNode94?.missionType, "MT_SURVIVAL");
 
+  // 新节点可以先出现在任一份官方导出中，星系和已有枚举按实际索引填充。
+  assert.deepEqual(nodeMap.TauNode152?.translations, {
+    en: { name: "Ooid", systemName: "Perita" }, zh: { name: "卵石", systemName: "佩里塔" },
+  });
+  assert.equal(nodeMap.TauNode152?.missionType, "MT_SURVIVAL");
+  assert.equal(nodeMap.TauNode152?.faction, undefined);
+  assert.equal(nodeMap.TauNode152?.minEnemyLevel, 70);
+  assert.equal(nodeMap.TauNode152?.maxEnemyLevel, 75);
+  assert.deepEqual(nodeMap.TauNode155?.translations, { zh: { name: "珊瑚石", systemName: "佩里塔" } });
+  assert.equal(nodeMap.TauNode155?.missionType, undefined);
+  assert.equal(nodeMap.TauNode155?.missionTypeName, undefined);
+  assert.deepEqual(nodeMap.TauNode156?.translations, { en: { name: "Basalt", systemName: "Perita" } });
+  assert.equal(nodeMap.TauNode156?.missionType, "MT_CONVOY_DEFENSE");
+  assert.equal(nodeMap.TauNode156?.missionTypeNameZh, "护送车队");
+  assert.equal(nodeMap.TauNode112?.missionTypeNameZh, "作乱");
+  assert.equal(nodeMap.TauNode120?.missionTypeNameZh, "黑产");
+  assert.equal(nodeMap.TauNode112?.missionType, undefined);
+  assert.equal(nodeMap.TauNode120?.missionType, undefined);
+
   // 内联可读名：任务类型 / 派系 / 任务名（中英）
   assert.equal(nodeMap.SolNode94?.missionTypeName, "Survival");
   assert.equal(nodeMap.SolNode94?.missionTypeNameZh, "生存");
@@ -151,7 +187,7 @@ test("builds the WorldState codebook from official regions, Plus, and language t
   assert.equal(nodeMap.SolNode94?.missionNameZh, "生存");
 
   // 玩法元数据：等级 / 段位 / 节点类型 / 星系 / 图块集 / 相邻节点
-  assert.equal(nodeMap.SolNode94?.minEnemyLevel, 5);
+  assert.equal(nodeMap.SolNode94?.minEnemyLevel, 6);
   assert.equal(nodeMap.SolNode94?.maxEnemyLevel, 10);
   assert.equal(nodeMap.SolNode94?.masteryReq, 0);
   assert.equal(nodeMap.SolNode94?.nodeType, 0);
@@ -171,6 +207,9 @@ test("builds the WorldState codebook from official regions, Plus, and language t
   const missionTypes = JSON.parse(String(output.find((f) => f.path === "worldstate/mission-types.json")?.content)) as Record<string, Record<string, unknown>>;
   assert.equal(missionTypes.MT_SURVIVAL?.name, "Survival");
   assert.equal(missionTypes.MT_SURVIVAL?.nameZh, "生存");
+  assert.equal(missionTypes.MT_CONVOY_DEFENSE?.index, 48);
+  assert.equal(missionTypes["/Lotus/Language/Missions/MissionName_Racket"]?.index, 47);
+  assert.equal(missionTypes["/Lotus/Language/Missions/MissionName_Mayhem"]?.index, 49);
   const factions = JSON.parse(String(output.find((f) => f.path === "worldstate/factions.json")?.content)) as Record<string, Record<string, unknown>>;
   assert.equal(factions.FC_GRINEER?.name, "Grineer");
   assert.equal(factions.FC_INFESTATION?.name, "Infested");
@@ -199,13 +238,15 @@ test("builds the WorldState codebook from official regions, Plus, and language t
   assert.equal(upgradeTypes.GAMEPLAY_DAMAGE_TO_POWER?.name, "DAMAGE TO POWER");
   assert.equal(upgradeTypes.GAMEPLAY_DAMAGE_TO_POWER?.nameZh, "伤害转能量");
 
-  assert.equal(worldMap.nodeCount, 3);
-  assert.equal(worldMap.systemCount, 2);
-  assert.equal(worldMap.systems.length, 2);
+  assert.equal(worldMap.nodeCount, 8);
+  assert.equal(worldMapFile.recordCount, 8);
+  assert.equal(worldMap.systemCount, 4);
+  assert.equal(worldMap.systems.length, 4);
   assert.equal(worldMap.systems.find((system) => system.systemIndex === 0)?.name, "Mercury");
   assert.equal(worldMap.systems.find((system) => system.systemIndex === 0)?.nodes.find((node) => node.nodeKey === "SolNode94")?.nodeKey, "SolNode94");
   assert.equal(worldMap.systems.find((system) => system.systemIndex === 20)?.name, "Earth Proxima");
   assert.equal(worldMap.systems.find((system) => system.systemIndex === 20)?.nameZh, "地球比邻星");
+  assert.equal(worldMap.systems.find((system) => system.systemIndex === 26)?.nameZh, "佩里塔");
   const ferrite = worldMap.systems.find((system) => system.systemIndex === 0)?.resources[0]?.item as Record<string, unknown>;
   assert.equal(ferrite.name, "Ferrite");
   assert.equal(ferrite.nameZh, "铁氧体");

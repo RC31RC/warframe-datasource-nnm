@@ -121,6 +121,8 @@ test("keeps distinct same-name pools and separates repeated draws, quantities, c
 test("reward matching excludes same-name noninventory definitions, preserves source identities and resolves exact text tokens and refinements", () => {
   const resource = "/Lotus/Types/Items/MiscItems/Kuva", enemy = "/Lotus/Types/Enemies/KuvaAvatar";
   const shard = "/Lotus/Types/Gameplay/Shard", relic = "/Lotus/Types/Game/Projections/T1A";
+  const pickupA = "/Lotus/Types/Gameplay/TauHighMoon/Pickups/HMSyndicateMedallionA";
+  const pickupB = "/Lotus/Types/Gameplay/TauHighMoon/Pickups/HMSyndicateMedallionBase";
   const catalog = [
     clean("catalog/i18n/items.json", {
       [resource]: { en: { name: "Kuva" }, zh: { name: "赤毒" } },
@@ -128,11 +130,13 @@ test("reward matching excludes same-name noninventory definitions, preserves sou
       [shard]: { en: { name: "<SHARD_RED_SIMPLE> Crimson Archon Shard" }, zh: { name: "深红源力石" } },
       [relic + "Bronze"]: { en: { name: "Lith A1 Relic" }, zh: { name: "古纪 A1 遗物" } },
       [relic + "Platinum"]: { en: { name: "Lith A1 Relic" }, zh: { name: "古纪 A1 遗物" } },
+      [pickupA]: { en: { name: "Coleoptera Lashalus" }, zh: { name: "拉沙利鞘翅虫" } },
+      [pickupB]: { en: { name: "Coleoptera Lashalus" }, zh: { name: "拉沙利鞘翅虫" } },
     }),
     clean("resources/items.json", { [resource]: { uniqueName: resource }, [shard]: { uniqueName: shard } }),
     clean("plus/enemies.json", { [enemy]: { name: "Kuva" } }),
   ];
-  const rows = ["Kuva", "Crimson Archon Shard", "Lith A1 Relic (Radiant)", "15,000 Credits"].map((item) => ({ category: "Missions", source: "Enemy", groups: [], item, chance: 25, rarity: "Common" }));
+  const rows = ["Kuva", "Crimson Archon Shard", "Lith A1 Relic (Radiant)", "15,000 Credits", "Coleoptera Lashalus"].map((item) => ({ category: "Missions", source: "Enemy", groups: [], item, chance: 25, rarity: "Common" }));
   rows.push({ category: "Resource Drops by Source", source: "Kuva", groups: [], item: "Kuva", chance: 100, rarity: "Common" });
   const [file] = projectDropTables([raw("droptables/droptables.html", ""), clean("drop/test.json", rows)], catalog, []);
   const value = JSON.parse(String(file!.content));
@@ -143,6 +147,10 @@ test("reward matching excludes same-name noninventory definitions, preserves sou
   assert.equal(rewards[2].item.refinement, "Radiant");
   assert.equal(rewards[3].item.currency, "credits");
   assert.equal(rewards[3].item.quantity, 15000);
+  assert.equal(rewards[4].item.identityResolution, "ambiguous");
+  assert.equal(rewards[4].item.uniqueName, undefined);
+  assert.equal(rewards[4].item.candidateUniqueNames, undefined);
+  assert.deepEqual(rewards[4].item.candidates.map((candidate: { uniqueName: string }) => candidate.uniqueName), [pickupA, pickupB]);
   // Both names stay indexed for sources; inventory narrowing is exclusive to reward slots.
   assert.equal(value.contexts.find((entry: any) => entry.category === "Resource Drops by Source").source.identityResolution, "ambiguous");
 });

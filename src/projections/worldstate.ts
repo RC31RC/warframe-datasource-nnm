@@ -1,10 +1,15 @@
 import { createHash } from "node:crypto";
+import { LOCALES } from "../collectors/public-export.js";
 import type { DatasetFileInput } from "../domain/contracts.js";
 
 type JsonObject = Record<string, unknown>;
+type Locale = typeof LOCALES[number];
+type OfficialRegionsByLocale = Partial<Record<Locale, JsonObject>>;
 
 const REGIONS_EN = "public-export/en/ExportRegions_en.json";
 const REGIONS_ZH = "public-export/zh/ExportRegions_zh.json";
+const REGION_FILES = { en: REGIONS_EN, zh: REGIONS_ZH } as const;
+const REGION_NUMERIC_FIELDS = ["systemIndex", "nodeType", "masteryReq", "minEnemyLevel", "maxEnemyLevel"] as const;
 const PLUS_REGIONS = "plus/ExportRegions.json";
 const PLUS_SYSTEMS = "plus/ExportSystems.json";
 const PLUS_MISSION_TYPES = "plus/ExportMissionTypes.json";
@@ -14,7 +19,13 @@ const LANG_EN = "languages/en.json";
 const LANG_ZH = "languages/zh.json";
 const RELIC_EN = "public-export/en/ExportRelicArcane_en.json";
 const RELIC_ZH = "public-export/zh/ExportRelicArcane_zh.json";
-import { LOCALES } from "../collectors/public-export.js";
+
+// Tau 的 Public Export 索引对应游戏语言键。护送车队的 MT_* 代码已由官方 WorldState 核实。
+const TAU_MISSION_TYPES = [
+  { index: 47, name: "/Lotus/Language/Missions/MissionName_Racket" },
+  { index: 48, name: "/Lotus/Language/Missions/MissionName_ConvoyDefense", code: "MT_CONVOY_DEFENSE" },
+  { index: 49, name: "/Lotus/Language/Missions/MissionName_Mayhem" },
+] as const;
 
 /**
  * WorldState 代码簿投影：产出解析 worldState.php 动态快照所需的静态映射。
@@ -23,8 +34,8 @@ import { LOCALES } from "../collectors/public-export.js";
  * SolNode94 / CrewBattleNode559 等），本投影把这些内部键映射为可读名（含中英），供消费者解析。
  *
  * 来源（均一手）：
- * - 节点名：官方 ExportRegions（269 节点直接给 name）+ Plus ExportRegions（354 节点，
- *   含 CrewBattleNode/Hub/ClanNode 特殊节点，name 指向 /Lotus/Language/ 路径）。
+ * - 节点：取官方中英 ExportRegions 与 Plus 的并集。官方负责名称、星系和等级，Plus
+ *   补充 CrewBattleNode/Hub/ClanNode 等独有节点、语言键和玩法字段。
  * - 任务类型/派系/辛迪加：Plus ExportMissionTypes/Factions/Syndicates（内部键 → 语言 key）。
  * - 语言文本：warframe-languages-bin-data（Pluto 提取的游戏内语言字符串，en/zh）。
  *
@@ -48,8 +59,7 @@ export function projectWorldstateCodebook(
   plusFiles: DatasetFileInput[],
   languagesFiles: DatasetFileInput[],
 ): DatasetFileInput[] {
-  const regionsEn = readArray(publicExportFiles, REGIONS_EN, "ExportRegions");
-  const regionsZh = readArray(publicExportFiles, REGIONS_ZH, "ExportRegions");
+  const officialRegions = indexOfficialRegions(publicExportFiles);
   const plusRegions = readObject(plusFiles, PLUS_REGIONS);
   const plusSystems = readArray(plusFiles, PLUS_SYSTEMS);
   const plusMissionTypes = readObject(plusFiles, PLUS_MISSION_TYPES);
@@ -58,30 +68,19 @@ export function projectWorldstateCodebook(
   const langEn = readLanguages(languagesFiles, LANG_EN);
   const langZh = readLanguages(languagesFiles, LANG_ZH);
 
-  // 官方节点：uniqueName -> { name, nameZh, systemName, systemNameZh }
-  const officialNodes = new Map<string, JsonObject>();
-  for (const record of regionsEn) {
-    const uniqueName = text(record, "uniqueName");
-    if (!uniqueName) continue;
-    officialNodes.set(uniqueName, {
-      name: text(record, "name") ?? "",
-      systemName: text(record, "systemName") ?? "",
-    });
-  }
-  for (const record of regionsZh) {
-    const uniqueName = text(record, "uniqueName");
-    if (!uniqueName) continue;
-    const existing = officialNodes.get(uniqueName);
-    if (existing) {
-      existing.nameZh = text(record, "name") ?? "";
-      existing.systemNameZh = text(record, "systemName") ?? "";
-    }
-  }
-
   // 任务类型：MT_* -> 名称（先构建，供节点内联可读名）。
   const missionTypes: Record<string, JsonObject> = {};
-  for (const [key, rawValue] of Object.entries(plusMissionTypes)) {
-    const value = asObject(rawValue, `mission type ${key}`);
+  const missionDefinitions = Object.fromEntries(Object.entries(plusMissionTypes)
+    .map(([key, value]) => [key, asObject(value, `mission type ${key}`)]));
+  const plusMissionCodes = indexEnumCodes(missionDefinitions);
+  for (const definition of TAU_MISSION_TYPES) {
+    // 上游补齐后以它为准。暂无协议代码的任务用实际语言键登记，星图仍可展示中英名。
+    const key = "code" in definition ? definition.code : definition.name;
+    if (plusMissionCodes.has(definition.index) || Object.hasOwn(missionDefinitions, key)) continue;
+    if (!langEn[definition.name] && !langZh[definition.name]) continue;
+    missionDefinitions[key] = { index: definition.index, name: definition.name };
+  }
+  for (const [key, value] of Object.entries(missionDefinitions)) {
     const nameKey = text(value, "name") ?? "";
     const name = translate(nameKey, langEn);
     missionTypes[key] = {
@@ -123,33 +122,41 @@ export function projectWorldstateCodebook(
     };
   }
 
-  // 节点：以 Plus 更全的节点集合为底，官方有 name 的用官方，特殊节点用语言表翻译。
-  // 内联 missionType/faction/secondaryFaction 的可读名，并提取玩法元数据。
+  // 两种官方语言可能先后发布。先合并身份，再以已有词典展开确知的任务索引。
+  const nodeIds = new Set([...officialRegions.keys(), ...Object.keys(plusRegions)]);
+  const missionCodes = indexEnumCodes(missionTypes);
   const nodes: Record<string, JsonObject> = {};
-  for (const [nodeId, rawNode] of Object.entries(plusRegions)) {
-    const node = asObject(rawNode, `node ${nodeId}`);
-    const official = officialNodes.get(nodeId);
+  for (const nodeId of nodeIds) {
+    const node = Object.hasOwn(plusRegions, nodeId) ? asObject(plusRegions[nodeId], `node ${nodeId}`) : {};
+    const en = officialRegions.get(nodeId)?.en ?? {};
+    const zh = officialRegions.get(nodeId)?.zh ?? {};
     const nameKey = text(node, "name") ?? "";
     const systemKey = text(node, "systemName") ?? "";
     const missionNameKey = text(node, "missionName") ?? "";
-    const missionType = text(node, "missionType");
+    const missionIndex = number(en, "missionIndex") ?? number(zh, "missionIndex");
+    const missionType = text(node, "missionType") || (missionIndex === undefined ? undefined : missionCodes.get(missionIndex));
+    // Public Export 的派系编号与 Plus 字典版本存在差异，派系沿用同一节点在 Plus 中的代码。
     const faction = text(node, "faction");
     const secondaryFaction = text(node, "secondaryFaction");
+    const systemName = text(en, "systemName") || translate(systemKey, langEn);
+    const systemNameZh = text(zh, "systemName") || translate(systemKey, langZh);
 
     const entry: JsonObject = {
       ...node,
       ...(nameKey ? { nameKey } : {}),
       ...(systemKey ? { systemNameKey: systemKey } : {}),
       ...(missionNameKey ? { missionNameKey } : {}),
-      name: (official?.name as string | undefined) ?? translate(nameKey, langEn),
-      nameZh: (official?.nameZh as string | undefined) ?? translate(nameKey, langZh),
+      name: text(en, "name") || translate(nameKey, langEn),
+      nameZh: text(zh, "name") || translate(nameKey, langZh),
+      ...(systemName ? { systemName } : {}),
+      ...(systemNameZh ? { systemNameZh } : {}),
     };
-    if (systemKey) {
-      entry.systemName = (official?.systemName as string | undefined) ?? translate(systemKey, langEn);
-      entry.systemNameZh = (official?.systemNameZh as string | undefined) ?? translate(systemKey, langZh);
+    for (const field of REGION_NUMERIC_FIELDS) {
+      const value = number(en, field) ?? number(zh, field);
+      if (value !== undefined) entry[field] = value;
     }
     if (missionType) {
-      entry.missionType = missionType;
+      if (missionType.startsWith("MT_")) entry.missionType = missionType;
       if (missionTypes[missionType]?.name) entry.missionTypeName = missionTypes[missionType].name;
       if (missionTypes[missionType]?.nameZh) entry.missionTypeNameZh = missionTypes[missionType].nameZh;
     }
@@ -169,16 +176,6 @@ export function projectWorldstateCodebook(
       if (factions[secondaryFaction]?.nameZh) entry.secondaryFactionNameZh = factions[secondaryFaction].nameZh;
     }
 
-    const minEnemyLevel = number(node, "minEnemyLevel");
-    if (minEnemyLevel !== undefined) entry.minEnemyLevel = minEnemyLevel;
-    const maxEnemyLevel = number(node, "maxEnemyLevel");
-    if (maxEnemyLevel !== undefined) entry.maxEnemyLevel = maxEnemyLevel;
-    const masteryReq = number(node, "masteryReq");
-    if (masteryReq !== undefined) entry.masteryReq = masteryReq;
-    const nodeType = number(node, "nodeType");
-    if (nodeType !== undefined) entry.nodeType = nodeType;
-    const systemIndex = number(node, "systemIndex");
-    if (systemIndex !== undefined) entry.systemIndex = systemIndex;
     if (trueFlag(node, "hidden")) entry.hidden = true;
     const tileset = text(node, "tileset");
     if (tileset) entry.tileset = tileset;
@@ -246,6 +243,33 @@ export function projectWorldstateCodebook(
   ];
 }
 
+/** 以稳定节点身份关联各语言，允许其中一种提前发布同一节点。 */
+function indexOfficialRegions(files: DatasetFileInput[]): Map<string, OfficialRegionsByLocale> {
+  const regions = new Map<string, OfficialRegionsByLocale>();
+  for (const locale of LOCALES) {
+    const path = REGION_FILES[locale];
+    for (const region of readArray(files, path, "ExportRegions")) {
+      const nodeId = text(region, "uniqueName");
+      if (!nodeId) throw new Error(`Missing world node identity in ${path}`);
+      const translations = regions.get(nodeId) ?? {};
+      if (translations[locale]) throw new Error(`Duplicate localized world node ${nodeId}/${locale}`);
+      translations[locale] = region;
+      regions.set(nodeId, translations);
+    }
+  }
+  return regions;
+}
+
+/** 上游未列入或重复使用的索引无法展开；节点仍可按官方身份发布。 */
+function indexEnumCodes(definitions: Record<string, JsonObject>): Map<number, string | undefined> {
+  const codes = new Map<number, string | undefined>();
+  for (const [code, definition] of Object.entries(definitions)) {
+    const index = number(definition, "index");
+    if (index !== undefined) codes.set(index, codes.has(index) ? undefined : code);
+  }
+  return codes;
+}
+
 function buildWorldMap(
   nodes: Record<string, JsonObject>,
   publicExportFiles: DatasetFileInput[],
@@ -253,25 +277,7 @@ function buildWorldMap(
   langEn: Record<string, string>,
   langZh: Record<string, string>,
 ): JsonObject {
-  const localizedByNode = new Map<string, Map<string, JsonObject>>();
   const itemDetails = readPublicResourceDetails(publicExportFiles);
-  for (const locale of LOCALES) {
-    const path = `public-export/${locale}/ExportRegions_${locale}.json`;
-    const file = publicExportFiles.find((candidate) => candidate.path === path);
-    if (!file) continue;
-    const root = parseObject(file);
-    const records = root.ExportRegions;
-    if (!Array.isArray(records)) throw new Error(`Expected ExportRegions array in ${path}`);
-    for (const raw of records) {
-      const record = asObject(raw, path);
-      const nodeKey = text(record, "uniqueName");
-      if (!nodeKey) continue;
-      const locales = localizedByNode.get(nodeKey) ?? new Map<string, JsonObject>();
-      if (locales.has(locale)) throw new Error(`Duplicate localized world node ${nodeKey}/${locale}`);
-      locales.set(locale, record);
-      localizedByNode.set(nodeKey, locales);
-    }
-  }
 
   const systems = new Map<number, JsonObject & { nodes: JsonObject[]; translations: Record<string, JsonObject> }>();
   const systemNameCandidates = new Map<number, Map<string, Map<string, number>>>();
@@ -326,16 +332,9 @@ function buildWorldMap(
     };
     const translations: Record<string, JsonObject> = {};
     for (const locale of LOCALES) {
-      const record = localizedByNode.get(nodeKey)?.get(locale);
-      const localizedName = text(record ?? {}, "name");
-      const localizedSystemName = text(record ?? {}, "systemName");
-      const fallbackName = locale === "en" ? text(node, "name")
-        : locale === "zh" ? text(node, "nameZh") : undefined;
-      const fallbackSystem = locale === "en" ? text(node, "systemName")
-        : locale === "zh" ? text(node, "systemNameZh") : undefined;
+      const name = text(node, locale === "en" ? "name" : "nameZh");
+      const systemName = text(node, locale === "en" ? "systemName" : "systemNameZh");
       const translation: JsonObject = {};
-      const name = localizedName ?? fallbackName;
-      const systemName = localizedSystemName ?? fallbackSystem;
       if (name) translation.name = name;
       if (systemName) translation.systemName = systemName;
       if (Object.keys(translation).length > 0) translations[locale] = translation;
@@ -462,7 +461,7 @@ function appendWorldMap(
       url: "https://content.warframe.com/PublicExport/Manifest",
       capturedAt,
       upstreamRevision: createHash("sha256").update(JSON.stringify(value)).digest("hex"),
-      transformer: "warframe-datasource-nnm/world-map-projection@2",
+      transformer: "warframe-datasource-nnm/world-map-projection@3",
       derivedFrom: paths,
     },
   };
