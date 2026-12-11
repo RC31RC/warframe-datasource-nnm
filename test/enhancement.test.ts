@@ -7,6 +7,7 @@ import { consolidateRecipes } from "../src/projections/recipes.js";
 import { enrichPlusReferences } from "../src/projections/plus.js";
 import { enrichRivenAttributes } from "../src/projections/riven-attributes.js";
 import { enrichNameZh } from "../src/projections/enrich.js";
+import { supplementBountyChallenges } from "../src/projections/bounties.js";
 import { finishProducts } from "../src/projections/finish.js";
 import { canonicalProductPath } from "../src/publish/dataset-publisher.js";
 import type { DatasetFileInput } from "../src/domain/contracts.js";
@@ -14,6 +15,28 @@ import type { DatasetFileInput } from "../src/domain/contracts.js";
 const source = { project: "test", dataset: "test", url: "https://example.invalid", capturedAt: "2026-10-23T00:00:00Z" };
 const file = (path: string, value: unknown): DatasetFileInput => ({ stage: "cleaned", path, content: JSON.stringify(value), source });
 const read = (value: DatasetFileInput) => JSON.parse(String(value.content));
+
+test("recovers the missing Cavia disruption challenge from current bilingual labels", () => {
+  const challengeType = "EntratiLabNearConduitVulnerabilityChallenge";
+  const challenge = `/Lotus/Types/Challenges/EntratiLab/${challengeType}`;
+  const prefix = `/Lotus/Language/EntratiLab/EntratiGeneral/Challenge_${challengeType}`;
+  const languages = [
+    file("languages/en.json", { [`${prefix}_Name`]: "Determined Demolishers", [`${prefix}_Desc`]: "Invulnerable beyond 40m" }),
+    file("languages/zh.json", { [`${prefix}_Name`]: "坚毅爆破者", [`${prefix}_Desc`]: "距离导管 40 米以外处于无敌状态" }),
+  ];
+  const input = [file("plus/challenges.json", { "/Lotus/OtherChallenge": { requiredCount: 3 } })];
+  const [localized] = enrichNameZh(supplementBountyChallenges(input, languages), languages);
+  assert.equal(localized?.recordCount, 2);
+  assert.deepEqual(read(localized!)[challenge], {
+    name: `${prefix}_Name`, description: `${prefix}_Desc`,
+    nameEn: "Determined Demolishers", nameZh: "坚毅爆破者",
+    descriptionEn: "Invulnerable beyond 40m", descriptionZh: "距离导管 40 米以外处于无敌状态",
+  });
+  assert.deepEqual(read(localized!)["/Lotus/OtherChallenge"], { requiredCount: 3 });
+  assert.strictEqual(supplementBountyChallenges(input, languages.slice(0, 1)), input);
+  const upstream = [file("plus/challenges.json", { [challenge]: { name: "From Plus", requiredCount: 1 } })];
+  assert.strictEqual(supplementBountyChallenges(upstream, languages), upstream);
+});
 
 test("preserves repeated source pool boundaries and review/unknown probabilities", () => {
   const rows = parseDropTables('<h3>Resource Drops by Source:</h3><table><tr><th>Enemy Resource Drop Chance: 400%</th></tr><tr><td>A</td><td>Beyond Legendary (Under Review) (0.00%)</td></tr><tr class="blank-row"></tr><tr><th>Enemy Resource Drop Chance: 400%</th></tr><tr><td>B</td><td>Under Review</td></tr></table>');

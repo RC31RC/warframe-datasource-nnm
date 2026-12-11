@@ -15,7 +15,7 @@ import { projectActivityDefinitions } from "../projections/activities.js";
 import { enrichBusinessDepth } from "../projections/business-depth.js";
 import { enrichOfficialMedia } from "../projections/media.js";
 import { finishProducts } from "../projections/finish.js";
-import { consolidateBounties } from "../projections/bounties.js";
+import { consolidateBounties, supplementBountyChallenges } from "../projections/bounties.js";
 import { supplementCreditBundles } from "../projections/credit-bundles.js";
 import { organizeEntityOwnership } from "../projections/entity-ownership.js";
 import { compactProducts } from "../projections/compact.js";
@@ -26,7 +26,7 @@ export function projectInputs(inputs: DatasetFileInput[]): DatasetFileInput[] {
   const select = (prefix: string) => inputs.filter((file) => file.path.startsWith(prefix));
   const publicExport = select("public-export/");
   const languages = select("languages/");
-  const plus = supplementCreditBundles(select("plus/"), languages);
+  const plus = supplementBountyChallenges(supplementCreditBundles(select("plus/"), languages), languages);
   const rawDrops = inputs.find((file) => file.stage === "raw" && file.path === "droptables/droptables.html");
   if (!rawDrops) throw new Error("Missing official drop HTML");
   const drops = enrichNameZh(projectDropTableHtml(rawDrops), languages);
