@@ -65,6 +65,18 @@ test("a corrupt HTTP 200 index falls back only to a fully validated official res
   assert.ok(result.entries.has("ExportWeapons_en.json"));
 });
 
+test("refreshes the primary Public Export index without requiring the alternate host", async (context) => {
+  const fixture = await readFile(new URL("./fixtures/public-export-index-en.lzma", import.meta.url));
+  const fetch = context.mock.method(globalThis, "fetch", async (input: string | URL | Request, options?: RequestInit) => {
+    assert.equal(String(input), "https://content.warframe.com/PublicExport/index_en.txt.lzma?refresh=123456");
+    assert.equal(new Headers(options?.headers).get("cache-control"), "no-cache");
+    return new Response(fixture);
+  });
+  const result = await fetchPublicExportIndex("en", 123456);
+  assert.equal(fetch.mock.callCount(), 1);
+  assert.ok(result.entries.has("ExportRelicArcane_en.json"));
+});
+
 test("index errors identify the locale, URLs and received header when both hosts fail", async (context) => {
   context.mock.method(globalThis, "fetch", async () => new Response("invalid compressed response"));
   await assert.rejects(fetchPublicExportIndex("zh"), (error: unknown) => {

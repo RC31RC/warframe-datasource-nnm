@@ -56,7 +56,7 @@ export async function acquire(directory: string): Promise<DatasetFileInput[]> {
   return files;
 }
 
-/** 官方分发站会在更新后落后一门语言。先切换官方索引，再给两个版本短暂同步时间。 */
+/** 官方分发站会在更新后落后一门语言。先请求新版索引，再给两个版本短暂同步时间。 */
 async function collectBilingualPublicExport(): Promise<DatasetFileInput[]> {
   let missing: string[] = [];
   for (const attempt of [0, 1, 2]) {

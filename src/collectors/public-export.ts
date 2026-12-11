@@ -21,7 +21,7 @@ interface IndexEntry {
   upstreamRevision: string;
 }
 
-export async function collectPublicExport(now = new Date(), preferAlternateIndex = false): Promise<DatasetFileInput[]> {
+export async function collectPublicExport(now = new Date(), refreshIndexes = false): Promise<DatasetFileInput[]> {
   const files: DatasetFileInput[] = [];
   const capturedAt = now.toISOString();
   const downloadJobs: Array<{
@@ -31,7 +31,7 @@ export async function collectPublicExport(now = new Date(), preferAlternateIndex
   }> = [];
 
   for (const locale of LOCALES) {
-    const { compressed, indexUrl, entries } = await fetchPublicExportIndex(locale, preferAlternateIndex);
+    const { compressed, indexUrl, entries } = await fetchPublicExportIndex(locale, refreshIndexes ? now.getTime() : undefined);
     const localizedEntries = [...entries.values()].filter((entry) =>
       entry.fileName.endsWith(`_${locale}.json`) && !entry.fileName.startsWith("ExportManifest_"),
     );
@@ -109,7 +109,7 @@ export async function collectPublicExport(now = new Date(), preferAlternateIndex
 }
 
 /** Accept an official host only after its response has decompressed and passed index validation. */
-export async function fetchPublicExportIndex(locale: (typeof LOCALES)[number], preferAlternate = false): Promise<{
+export async function fetchPublicExportIndex(locale: (typeof LOCALES)[number], refreshAt?: number): Promise<{
   compressed: Buffer; indexUrl: string; entries: Map<string, IndexEntry>;
 }> {
   const primary = config.publicExportIndexUrl.replace("{language}", locale);
@@ -118,10 +118,15 @@ export async function fetchPublicExportIndex(locale: (typeof LOCALES)[number], p
     timeoutMs: config.requestTimeoutMs,
     maxBytes: 16 * 1024 * 1024,
     retries: config.requestRetries,
-    headers: { accept: "application/x-lzma", "accept-encoding": "identity" },
+    headers: { accept: "application/x-lzma", "accept-encoding": "identity",
+      ...(refreshAt === undefined ? {} : { "cache-control": "no-cache" }) },
   };
   const errors: Error[] = [];
-  for (const indexUrl of new Set(preferAlternate ? [fallback, primary] : [primary, fallback])) {
+  for (const baseUrl of new Set([primary, fallback])) {
+    const url = new URL(baseUrl);
+    // CDN 可对两个未带版本的索引保留不同缓存代际。只刷新这些小索引，数据文件继续使用官方修订号。
+    if (refreshAt !== undefined) url.searchParams.set("refresh", String(refreshAt));
+    const indexUrl = url.href;
     let compressed: Buffer | undefined;
     try {
       compressed = await fetchBytes(indexUrl, options);
