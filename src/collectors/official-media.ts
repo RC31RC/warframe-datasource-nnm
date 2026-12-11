@@ -1,8 +1,14 @@
 import { createHash } from "node:crypto";
-import { fetchBytes } from "../core/http.js";
-import type { DatasetFileInput } from "../domain/contracts.js";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { config } from "../core/config.js";
+import { describeError, fetchBytes } from "../core/http.js";
+import type { DatasetFileInput, DatasetManifest } from "../domain/contracts.js";
+import { parseGzipJson } from "../publish/dataset-reader.js";
 
 export const WARFRAMES_URL = "https://www.warframe.com/en/game/warframes";
+export const PUBLISHED_WARFRAME_MEDIA = "official-site/published-warframes.json";
+const WARFRAME_PRODUCT = "equipment/warframes.json.gz";
 export type WarframePage = { name: string; pageUrl: string; iconAsset: string; variant: string };
 const attributes = (tag: string) => Object.fromEntries([...tag.matchAll(/([\w-]+)="([^"]*)"/gu)].map((match) => [match[1], match[2]]));
 
@@ -49,21 +55,57 @@ export function pageMedia(html: string): { splashImageUrl?: string; dioramaVideo
   return { ...(splash ? { splashImageUrl: splash } : {}), ...(diorama ? { dioramaVideoUrl: diorama } : {}), abilities };
 }
 
-export async function collectOfficialMedia(now = new Date()): Promise<DatasetFileInput[]> {
-  const capture = async (url: string, path: string): Promise<DatasetFileInput> => {
-    const content = await fetchBytes(url, { timeoutMs: 30000, maxBytes: 4 * 1024 * 1024, retries: 3 });
-    return { stage: "raw", path, content, source: { project: "Warframe", url, dataset: path,
-      capturedAt: now.toISOString(), upstreamRevision: createHash("sha256").update(content).digest("hex"), transformer: "warframe-datasource-nnm/official-media@1" } };
+/** Freeze the last published media input when the marketing site is unavailable. */
+async function publishedMedia(dataDirectory: string): Promise<DatasetFileInput[]> {
+  try {
+    const latest = join(dataDirectory, "latest");
+    const manifest = parseGzipJson<DatasetManifest>(await readFile(join(latest, "manifest.json.gz")));
+    const entry = manifest.files.find((file) => file.path === WARFRAME_PRODUCT);
+    if (!entry) return [];
+    const bytes = await readFile(join(latest, WARFRAME_PRODUCT));
+    if (entry.bytes !== bytes.length || entry.sha256 !== createHash("sha256").update(bytes).digest("hex"))
+      throw new Error("Published Warframe product checksum mismatch");
+    const rows = parseGzipJson(bytes);
+    if (!Array.isArray(rows)) throw new Error("Published Warframe product is not an array");
+    return [{ stage: "raw", path: PUBLISHED_WARFRAME_MEDIA, content: JSON.stringify(rows), source: {
+      project: "warframe-datasource-nnm", url: WARFRAMES_URL, dataset: WARFRAME_PRODUCT,
+      capturedAt: manifest.createdAt, upstreamRevision: entry.sha256,
+      transformer: "warframe-datasource-nnm/published-media@1",
+    } }];
+  } catch (error) {
+    console.warn(`[official-media] Previous published media unavailable: ${describeError(error)}`);
+    return [];
+  }
+}
+
+/** Optional media is acquired independently of the required game identity and drop catalogs. */
+export async function collectOfficialMedia(
+  now = new Date(), request = fetchBytes, dataDirectory = config.dataDirectory,
+): Promise<DatasetFileInput[]> {
+  const capture = async (url: string, path: string): Promise<DatasetFileInput | undefined> => {
+    try {
+      const content = await request(url, { timeoutMs: 30000, maxBytes: 4 * 1024 * 1024, retries: 3 });
+      return { stage: "raw", path, content, source: { project: "Warframe", url, dataset: path,
+        capturedAt: now.toISOString(), upstreamRevision: createHash("sha256").update(content).digest("hex"), transformer: "warframe-datasource-nnm/official-media@1" } };
+    } catch (error) {
+      console.warn(`[official-media] Optional page unavailable: ${describeError(error)}`);
+      return undefined;
+    }
   };
   const index = await capture(WARFRAMES_URL, "official-site/warframes.html");
+  if (!index) return publishedMedia(dataDirectory);
   const pages = warframePages(String(index.content));
-  if (!pages.length) throw new Error("Official warframe list contains no recognized game-asset links");
+  if (!pages.length) {
+    console.warn("[official-media] Official list contains no recognized game-asset links");
+    return publishedMedia(dataDirectory);
+  }
   const urls = [...new Set(pages.map((page) => page.pageUrl))];
   const files: DatasetFileInput[] = [];
   // Bound website load; result order follows the index, not request completion order.
   for (let offset = 0; offset < urls.length; offset += 6) {
     const batch = await Promise.all(urls.slice(offset, offset + 6).map((url) => capture(url, `official-site/warframes/${url.split("/").pop()}.html`)));
-    files.push(...batch);
+    files.push(...batch.filter((file) => file !== undefined));
   }
-  return [index, ...files];
+  const previous = files.length < urls.length ? await publishedMedia(dataDirectory) : [];
+  return [index, ...files, ...previous];
 }

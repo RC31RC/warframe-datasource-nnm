@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { DatasetFileInput } from "../src/domain/contracts.js";
-import { warframePages, pageMedia } from "../src/collectors/official-media.js";
+import { createHash } from "node:crypto";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { stableGzip } from "../src/core/gzip.js";
+import { HttpStatusError } from "../src/core/http.js";
+import { collectOfficialMedia, WARFRAMES_URL, warframePages, pageMedia } from "../src/collectors/official-media.js";
 import { enrichOfficialMedia } from "../src/projections/media.js";
 import { projectDropTables } from "../src/projections/drops.js";
 import { projectActivityDefinitions } from "../src/projections/activities.js";
@@ -10,6 +16,48 @@ import { enrichBusinessDepth } from "../src/projections/business-depth.js";
 const source = { project: "test", dataset: "test", url: "https://example.invalid", capturedAt: "2026-10-23T00:00:00Z" };
 const file = (path: string, value: unknown, stage: "raw" | "cleaned" = "cleaned"): DatasetFileInput => ({ path, stage, source, content: JSON.stringify(value) });
 const html = (path: string, content: string): DatasetFileInput => ({ path, content, stage: "raw", source });
+
+test("a 403 on an optional profile keeps sibling media and reuses the exact published assets", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nnm-official-media-"));
+  try {
+    const liveIcon = "/Lotus/FrameLive.png", deniedIcon = "/Lotus/FrameDenied.png", abilityIcon = "/Lotus/Ability.png";
+    const tile = (slug: string, icon: string) =>
+      `<a class="WarframeListTile" href="${WARFRAMES_URL}/${slug}"><img src="https://content.warframe.com/PublicExport${icon}!hash"></a>`;
+    const oldSplash = "https://www-static.warframe.com/denied.jpg";
+    const oldAbility = "https://www-static.warframe.com/ability.jpg";
+    const product = stableGzip(Buffer.from(JSON.stringify([{
+      uniqueName: "/Lotus/FrameDenied", icon: deniedIcon, media__splashImageUrl: oldSplash,
+      abilities: [{ uniqueName: "/Lotus/Ability", icon: abilityIcon, media__showcaseImageUrl: oldAbility }],
+    }])));
+    const latest = join(directory, "latest");
+    await mkdir(join(latest, "equipment"), { recursive: true });
+    await writeFile(join(latest, "equipment/warframes.json.gz"), product);
+    await writeFile(join(latest, "manifest.json.gz"), stableGzip(Buffer.from(JSON.stringify({
+      createdAt: source.capturedAt, files: [{ path: "equipment/warframes.json.gz",
+        bytes: product.length, sha256: createHash("sha256").update(product).digest("hex") }],
+    }))));
+
+    const inputs = await collectOfficialMedia(new Date(source.capturedAt), async (url) => {
+      if (url === WARFRAMES_URL) return Buffer.from(tile("live", liveIcon) + tile("denied", deniedIcon));
+      if (url.endsWith("/denied")) throw new HttpStatusError(403, url);
+      return Buffer.from('<video class="MastheadBackgroundVideo" poster="https://www-static.warframe.com/live.jpg"></video>');
+    }, directory);
+    const [result] = enrichOfficialMedia([file("catalog/equipment/warframes.json", [
+      { uniqueName: "/Lotus/FrameLive", icon: liveIcon },
+      { uniqueName: "/Lotus/FrameDenied", icon: deniedIcon,
+        abilities: [{ uniqueName: "/Lotus/Ability", icon: abilityIcon }, { uniqueName: "/Lotus/Other", icon: abilityIcon }] },
+      { uniqueName: "/Lotus/Other", icon: deniedIcon },
+    ])], inputs);
+    const frames = JSON.parse(String(result!.content));
+    assert.equal(frames[0].media.splashImageUrl, "https://www-static.warframe.com/live.jpg");
+    assert.equal(frames[1].media.splashImageUrl, oldSplash);
+    assert.equal(frames[1].abilities[0].media.showcaseImageUrl, oldAbility);
+    assert.equal(frames[1].abilities[1].media, undefined);
+    assert.equal(frames[2].media, undefined);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
 
 test("official media uses exact game assets and active Prime media, without applying generic site images or prototype cards", () => {
   const icon = "/Lotus/Interface/Icons/StoreIcons/Primes/TestPrime.png";
