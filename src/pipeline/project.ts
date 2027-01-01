@@ -1,3 +1,4 @@
+import { prepareProducts } from "../projections/published-fields.js";
 import type { DatasetFileInput } from "../domain/contracts.js";
 import { projectDropTableHtml } from "../collectors/droptables.js";
 import { projectPublicExport } from "../projections/public-export.js";
@@ -43,8 +44,10 @@ export function projectInputs(inputs: DatasetFileInput[]): DatasetFileInput[] {
     ...riven.filter((file) => file.path === "riven/definitions.json"), ...attributes, ...weapons,
     ...projectDropTables(drops, [...catalog, ...world, ...enrichNameZh(plus, languages)], languages),
     ...enrichNameZh(plus, languages),
-    ...languages, ...select("usage/").filter((file) => file.stage === "cleaned"),
+    ...languages,
     ...relics, ...world, ...projectActivityDefinitions(languages),
   ].filter((file) => file.stage === "cleaned");
-  return [...inputs.filter((file) => file.stage === "raw"), ...finalizeBilingualProducts(compactProducts(organizeEntityOwnership(finishProducts(enrichPlusReferences(consolidateBounties(enrichBusinessDepth(cleaned)), cleaned), publicExport))))];
+  const enriched = enrichPlusReferences(consolidateBounties(enrichBusinessDepth(cleaned)), cleaned);
+  const compact = compactProducts(organizeEntityOwnership(finishProducts(enriched, publicExport)));
+  return [...inputs.filter((file) => file.stage === "raw"), ...prepareProducts(finalizeBilingualProducts(compact))];
 }

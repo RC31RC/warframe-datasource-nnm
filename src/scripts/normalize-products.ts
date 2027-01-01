@@ -1,3 +1,4 @@
+import { prepareProducts } from "../projections/published-fields.js";
 import { readFile } from "node:fs/promises";
 import { resolve, join, dirname } from "node:path";
 import { gunzipSync } from "node:zlib";
@@ -17,8 +18,8 @@ const inputs = await Promise.all(manifest.files.map(async (entry): Promise<Datas
   return { stage: "cleaned", path, content: gunzipSync(await readFile(join(directory, compressedPath))), source: entry.source ?? { project: "verified local product snapshot", dataset: path, url: new URL(`file://${join(directory, compressedPath)}`).href, capturedAt: manifest.createdAt, upstreamRevision: entry.sha256 },
     ...(entry.recordCount === undefined ? {} : { recordCount: entry.recordCount }) };
 }));
-const files = finalizeBilingualProducts(inputs);
-const second = finalizeBilingualProducts(files);
+const files = prepareProducts(finalizeBilingualProducts(inputs));
+const second = prepareProducts(finalizeBilingualProducts(files));
 if (files.length !== second.length || files.some((file, i) => file.path !== second[i]?.path || String(file.content) !== String(second[i]?.content))) {
   throw new Error("Product normalization is not idempotent");
 }

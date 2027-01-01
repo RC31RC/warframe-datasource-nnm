@@ -7,7 +7,6 @@ import { collectPublicExport } from "../collectors/public-export.js";
 import { collectMarketItems, collectRivenAttributes, collectRivenWeapons } from "../collectors/market.js";
 import { collectPlusExports } from "../collectors/plus.js";
 import { collectDropTables } from "../collectors/droptables.js";
-import { collectUsageData } from "../collectors/usage.js";
 import { collectLanguagesBinData } from "../collectors/languages.js";
 import { missingPublicExportItemLocales } from "../projections/public-export.js";
 import type { DatasetFileInput } from "../domain/contracts.js";
@@ -23,7 +22,7 @@ export async function acquire(directory: string): Promise<DatasetFileInput[]> {
     ["public-export", collectBilingualPublicExport], ["market-items", () => collectMarketItems()],
     ["riven-attributes", () => collectRivenAttributes()], ["riven-weapons", () => collectRivenWeapons()],
     ["plus", () => collectPlusExports()],
-    ["official-media", () => collectOfficialMedia()], ["drops", () => collectDropTables()], ["usage", () => collectUsageData()],
+    ["official-media", () => collectOfficialMedia()], ["drops", () => collectDropTables()],
     ["languages", () => collectLanguagesBinData()],
   ] as const;
   const results = await Promise.allSettled(jobs.map(async ([name, collect]) => {

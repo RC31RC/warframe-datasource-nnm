@@ -17,6 +17,7 @@
     "compare:downstream": "tsx src/scripts/compare-downstream-schema.ts",
     "audit:images": "tsx src/scripts/audit-image-assets.ts",
     "normalize:products": "tsx src/scripts/normalize-products.ts",
+    "catalog": "tsx src/scripts/product-catalog.ts",
     "audit:shapes": "tsx src/scripts/audit-product-shapes.ts"
   },
   "dependencies": {

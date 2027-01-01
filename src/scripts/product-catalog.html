@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NNM 发布目录与字段</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6f8;color:#192f42;font:14px/1.6 system-ui,sans-serif}main{max-width:1470px;margin:auto;padding:26px}header,.tools,.meta{display:flex;gap:12px;align-items:center;flex-wrap:wrap}header{justify-content:space-between;margin-bottom:18px}h1,h2,p{margin:0}h1{font-size:26px;letter-spacing:1px}h2{font-size:22px}small,summary,.hint{color:#567084}code{font:13px/1.55 ui-monospace,monospace;overflow-wrap:anywhere}button,input,select{color:inherit;font:inherit;background:white;border:1px solid #d0dde5;border-radius:8px;padding:9px 13px}button,select,summary{cursor:pointer}input{flex:1;min-width:230px}.tools{margin:18px 0}.layout{display:grid;grid-template-columns:minmax(260px,25%) 1fr;gap:18px;align-items:start}nav,article{border:1px solid #dae4eb;border-radius:14px;background:white;min-width:0}nav{padding:9px;max-height:calc(100vh - 40px);overflow:auto;position:sticky;top:20px}nav button{width:100%;text-align:left;border:0;display:block;font-weight:600}nav code{display:block;font-size:11px;color:#52708a;font-weight:400}button:hover{background:#f3f8fc}button.active{background:#dff3ee;color:#086051}article{padding:21px}h2+code{color:#1c6b72}.meta{margin:14px 0}.meta span,td span{color:#116557;background:#e7f6f1;border-radius:5px;padding:3px 7px;white-space:nowrap}td span{font-size:12px}.meta span{font-weight:600}.hint{margin:8px 0}.merge{background:#fff6e4;padding:10px 13px;border-radius:7px;color:#805220;margin:12px 0}table{width:100%;border-collapse:collapse;table-layout:fixed;text-align:left}td,th{padding:10px 7px;vertical-align:top;overflow-wrap:anywhere;border-bottom:1px solid #eaf0f3}th{background:#f4f7fa;color:#526679;position:sticky;top:0}th:first-child{width:84px}th:nth-child(2){width:36%}th:last-child{width:16%}td code{display:block}td small{display:none}body.sql td small{display:block;font:11px/1.5 monospace;color:#687e92}details{background:#eaf0f5;border-radius:8px;padding:10px 14px}details p{margin:8px 0}#total{font-weight:600;color:#0b6b60}#match{padding:10px;color:#567084}
+@media(max-width:800px){main{padding:12px}.layout{display:block}nav{position:static;max-height:210px;margin-bottom:12px}article{padding:11px}th:first-child{width:65px}td,th{padding:8px 3px}td code{font-size:11px}td{font-size:12px}}
+</style>
+<main>
+<header><div><h1>NNM 发布目录与字段</h1><small id="build"></small></div><div id="total"></div></header>
+<details><summary>发布范围和维护规则</summary>
+<p>只发布清单中的静态成品及 manifest.json.gz。实时订单、世界状态、仲裁排期、原始采集文件和中间产物不随包发布。记录数按 Java 导入口径统计，含文件级元数据，午夜电波同物品同数量的重复奖励只计一次。</p>
+<p>维护时先确认业务键。名称、描述、数值、条件和概率按原始资料核对。解析结果、引用快照和质量统计由采集程序生成，优先修正引用目标。字段缺省、显式空值、0 和 false 含义不同。标识字段不要随意改名。</p>
+<p>路径以单条导入记录为起点。* 表示数组成员，{key} 表示字典成员，双下划线连接已展开的字段。奖池数组由导入器整理为 poolKey 和 stages。类型按本版合同显示，包含当前批次可能为空的预留字段。存储表按字段所在表或集合子表展示。</p></details>
+<div class="tools"><input id="search" type="search" aria-label="搜索" placeholder="搜索全部文件、中文含义、字段路径或表名"><select id="folder" aria-label="业务目录"><option value="">全部目录</option></select><select id="kind" aria-label="字段类别"><option value="">全部字段</option></select><label><input style="min-width:auto" type="checkbox" id="db"> 显示数据表</label><button id="reset">重置</button></div>
+<div class="layout"><nav><div id="match"></div><div id="list"></div></nav><article id="detail"></article></div>
+</main>
+<script>
+const {build,totals,catalog}=/*CATALOG*/;
+const el=id=>document.getElementById(id);
+function add(parent,tag,text,cls){const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;parent.append(n);return n}
+el('build').textContent='本地快照  /  '+build;
+el('total').textContent=totals.files+' 个 JSON　·　'+totals.records.toLocaleString()+' 条记录　·　'+totals.fields.toLocaleString()+' 条字段路径';
+for(const dir of new Set(catalog.map(i=>i.file.split('/')[0])))el('folder').add(new Option(dir,dir));
+for(const k of new Set(catalog.flatMap(i=>i.fields.map(f=>f[0]))))el('kind').add(new Option(k,k));
+let active='WEAPON';
+function render(){
+ const text=el('search').value.trim().toLowerCase(),dir=el('folder').value,k=el('kind').value;
+ const matches=v=>v.toLowerCase().includes(text);
+ const items=catalog.filter(i=>!dir||i.file.startsWith(dir+'/')).map(i=>{
+ const all=matches([i.file,i.title,i.domain,i.purpose,i.table].join(' '));
+ return {...i,shown:i.fields.filter(f=>(!k||f[0]===k)&&(all||matches(f.join(' '))))}
+ }).filter(i=>i.shown.length||(!k&&matches(i.merges.join(' '))));
+ const current=items.find(i=>i.domain===active)||items[0];
+ const list=el('list'),detail=el('detail');list.replaceChildren();detail.replaceChildren();
+ el('match').textContent='匹配 '+items.length+' 份文件';
+ if(!current){add(detail,'p','没有匹配结果，请调整搜索词或筛选范围。');return}
+ active=current.domain;
+ for(const i of items){const btn=add(list,'button',i.title+' · '+i.shown.length,i===current?'active':'');add(btn,'code',i.file);btn.onclick=()=>{active=i.domain;render();if(innerWidth<=800)detail.scrollIntoView();else window.scrollTo(0,0)}}
+ const i=current;
+ add(detail,'h2',i.title);add(detail,'code',i.file);
+ const m=add(detail,'div',null,'meta');
+ for(const val of [i.domain,i.count.toLocaleString()+' 条记录',i.shown.length+' / '+i.fields.length+' 条字段路径'])add(m,'span',val);
+ add(detail,'p',i.purpose);add(detail,'p','业务键　'+i.key,'hint');add(detail,'code',i.table);
+ if(i.merges.length)add(detail,'div','已合并　'+i.merges.join('　·　'),'merge');
+ const table=add(detail,'table'),head=add(table,'thead'),tr=add(head,'tr');
+ for(const h of ['用途','字段路径','含义','类型'])add(tr,'th',h);
+ const body=add(table,'tbody');
+ for(const [group,path,label,type,relation] of i.shown){
+ const r=add(body,'tr');add(add(r,'td'),'span',group);const cell=add(r,'td');add(cell,'code',path);add(cell,'small',relation);add(r,'td',label);add(r,'td',type)
+ }
+}
+for(const id of ['search','folder','kind'])el(id).oninput=()=>{render();el('list').parentElement.scrollTop=0};
+el('db').onchange=()=>document.body.classList.toggle('sql',el('db').checked);
+el('reset').onclick=()=>{for(const id of ['search','folder','kind'])el(id).value='';active='WEAPON';render()};
+render();const activeButton=document.querySelector('button.active');el('list').parentElement.scrollTop=activeButton.offsetTop-60;
+</script></html>

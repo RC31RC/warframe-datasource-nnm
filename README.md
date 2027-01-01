@@ -44,16 +44,17 @@ npm test
 | `progression` | 成就、挑战、内源之力、午夜电波静态定义 |
 | `worldstate` | PHP 静态解析依赖：玩法、执刑官、阵营、集团、任务、裂缝、升级键等；不包含临时 PHP 响应 |
 | `market` | `trade-items.json.gz`：交易平台条目与游戏实体的映射，不等于游戏内商人目录 |
-| `reference` | `language-{en,zh}.json.gz`、`item-localizations.json.gz`、`images.json.gz`、`text-icons.json.gz` |
-| `statistics` | `usage-<年份>.json.gz`：按年保存使用率数据 |
+| `reference` | `language-strings.json.gz`、物品、技能拥有者和升级条目的三份双语映射、`images.json.gz`、`text-icons.json.gz` |
 
-目录由 `src/publish/product-layout.ts` 集中映射；实体归属由 `src/projections/entity-ownership.ts` 根据官方 `productCategory` 和精确类型继承确定。资源域中的飞船、装饰、珍宝、部件、Captura 场景和歌曲不再混进材料表。`items/misc-items.json.gz` 保留不能明确归入材料/专用集合的杂项，`items/internal-definitions.json.gz` 保留内部基类与引用定义；未命名、未解析记录不丢弃。船体外观按官方 `ShipExteriorSkinItem` 类型归入 `items/skins.json.gz`。
+正式清单、用途和字段合并规则在 [published-fields.ts](src/projections/published-fields.ts)。目录由 `src/publish/product-layout.ts` 集中映射；实体归属由 `src/projections/entity-ownership.ts` 根据官方 `productCategory` 和精确类型继承确定。资源域中的飞船、装饰、珍宝、部件、Captura 场景和歌曲不再混进材料表。`items/misc-items.json.gz` 保留不能明确归入材料/专用集合的杂项，`items/internal-definitions.json.gz` 保留内部基类与引用定义；未命名、未解析记录不丢弃。船体外观按官方 `ShipExteriorSkinItem` 类型归入 `items/skins.json.gz`。
 
-当前为 11 个业务目录、71 份成品（另有根目录 manifest）；文件数增加来自实体集合拆分，不是复制旧路径。目录归属迁移不改稳定 ID、字段值、中英文、图片和概率；下述一对一压缩会调整字段路径和名称。旧 commit 的路径不变；旧日期 tag 删除后，新 tag 消费时应使用新路径，不在同一次发布里重复输出旧路径兼容文件。
+当前为 10 个业务目录、65 份成品（另有根目录 manifest）；文件数增加来自实体集合拆分，不是复制旧路径。目录归属迁移不改稳定 ID、字段值、中英文、图片和概率；下述一对一压缩会调整字段路径和名称。旧 commit 的路径不变；旧日期 tag 删除后，新 tag 消费时应使用新路径，不在同一次发布里重复输出旧路径兼容文件。
 
 仲裁小时排期和裂罅周统计属于短周期运行时数据，不进入静态发布包，也不再合并进武器目录；下游消费者应自行获取和刷新。`upgrades/riven-weapons.json.gz` 仅保留官方倾向和 Warframe Market 武器目录元数据。
 
-尽量同时保留 `nameEn`/`name` 和 `nameZh`、描述、稳定 ID 及真实图片。部分底层 `name` 是原始语言键，此时 `nameEn` 是可读英文；显示层优先使用 `nameZh`、`nameEn`。战甲 `media__*` 字段保存官网宣传图、展示视频和技能展示图，与游戏图标分开。Mod 套装内嵌成员；内融核心包用数量标签显示；邮件使用标题及正文展示。语言键、内部路径及 `GAMEPLAY_DAMAGE_TO_POWER` 等协议键保持原样。未关联/歧义记录保留原值和状态；缺图不使用无信息占位图。`iconStatus=available` 表示生成了精确资源地址，不代表每次构建都对全部图片逐个联网检查。
+逐文件查看字段可在模型同步后运行 `npm run catalog`，默认读取相邻 NnmBot 的模型和中文表单标签，生成本地 `docs/NNM发布目录与字段.html`。该文件只供核对，不进入发布包。清单不齐、路径重复或已登记的重复字段发生分歧时，停止生成并保留上一份成品。
+
+同义且逐值一致的记录键合并到 `uniqueName` 或市场 `slug`，重复的英文名和描述合并到 `name` 和 `description`。当 `name` 为语言键或存在不同译文时，仍保留独立的 `nameEn`。保留精确 ID、原始语言键、中文名、图片、引用解析状态和文件级审计信息。战甲 `media__*` 字段保存官网宣传图、展示视频和技能展示图，与游戏图标分开。Mod 套装内嵌成员；内融核心包用数量标签显示；邮件使用标题及正文展示。语言键、内部路径及 `GAMEPLAY_DAMAGE_TO_POWER` 等协议键保持原样。未关联/歧义记录保留原值和状态；缺图不使用无信息占位图。`iconStatus=available` 表示生成了精确资源地址，不代表每次构建都对全部图片逐个联网检查。
 
 概率用 0～1 的 `probability` 表示，例如 `0.25` 是 25%；`dropChancePercent` 保留官网百分数，例如 `25`。来源触发概率、奖励池内概率、抽取次数、物品数量是独立概念。来源 400% 或 Plus `chance: 4` 转为同池抽 4 次，不截断为 100%，也不自动推算“至少获得一次”的概率；未知概率为 `null`，待审核的官方数值保留标记。
 

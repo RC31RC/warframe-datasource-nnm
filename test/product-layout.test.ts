@@ -9,14 +9,13 @@ const file = (path: string, value: unknown): DatasetFileInput => ({ stage: "clea
 const objects = (files: DatasetFileInput[]) => Object.fromEntries(files.map((file) => [file.path, JSON.parse(String(file.content)) as Record<string, unknown>]));
 
 test("all product aliases are single-level, in the eleven business domains, and idempotent", () => {
-  assert.equal(PRODUCT_DIRECTORIES.length, 11);
+  assert.equal(PRODUCT_DIRECTORIES.length, 10);
   for (const [old, target] of Object.entries(PRODUCT_PATH_ALIASES)) {
     assert.equal(canonicalProductPath(old), target);
     assert.equal(canonicalProductPath(target), target);
     assert.equal(target.split("/").length, 2);
     assert.ok((PRODUCT_DIRECTORIES as readonly string[]).includes(target.split("/")[0]!));
   }
-  assert.equal(canonicalProductPath("usage/2025.json"), "statistics/usage-2025.json");
   assert.equal(canonicalProductPath("catalog/equipment/weapons.json"), "equipment/weapons.json");
 });
 

@@ -1,7 +1,7 @@
-/** 正式成品的十一个业务目录；内部投影路径与发布路径在此统一对齐。 */
+/** 正式成品的十个业务目录；内部投影路径与发布路径在此统一对齐。 */
 export const PRODUCT_DIRECTORIES = [
   "equipment", "upgrades", "items", "crafting", "world", "rewards",
-  "progression", "worldstate", "market", "reference", "statistics",
+  "progression", "worldstate", "market", "reference",
 ] as const;
 
 /** 历史成品路径到当前发布路径的映射；不复制旧路径作为兼容成品。 */
@@ -70,7 +70,5 @@ export function canonicalProductPath(path: string): string {
   if (alias) return alias;
   const catalog = /^catalog\/(equipment|upgrades)\/(.+)\.json$/u.exec(path);
   if (catalog) return `${catalog[1]}/${catalog[2]}.json`;
-  const usage = /^usage\/(\d{4})\.json$/u.exec(path);
-  if (usage) return `statistics/usage-${usage[1]}.json`;
   return path;
 }
