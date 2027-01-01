@@ -119,6 +119,8 @@ test("builds the WorldState codebook from official regions, Plus, and language t
       "/Lotus/Language/Missions/MissionName_Mayhem": "Mayhem",
       "/Lotus/Language/Game/Faction_GrineerUC": "Grineer",
       "/Lotus/Language/Game/Faction_InfestationUC": "Infested",
+      "/Lotus/Language/Factions/Faction_DazannahUC": "Dazannah",
+      "/Lotus/Language/Factions/Faction_TauSentientUC": "Drowners",
       "/Lotus/Language/Syndicates/ArbitersName": "Arbiters of Hexis",
       "/Lotus/Language/Labels/GAMEPLAY_KILL_XP_AMOUNT": "AFFINITY FROM KILLS",
       "/Lotus/Language/Labels/GAMEPLAY_DAMAGE_TO_POWER": "DAMAGE TO POWER",
@@ -134,6 +136,8 @@ test("builds the WorldState codebook from official regions, Plus, and language t
       "/Lotus/Language/Missions/MissionName_Mayhem": "作乱",
       "/Lotus/Language/Game/Faction_GrineerUC": "Grineer",
       "/Lotus/Language/Game/Faction_InfestationUC": "疫变感染体",
+      "/Lotus/Language/Factions/Faction_DazannahUC": "污沼派达扎纳",
+      "/Lotus/Language/Factions/Faction_TauSentientUC": "熔城溺亡党",
       "/Lotus/Language/Syndicates/ArbitersName": "均衡仲裁者",
       "/Lotus/Language/Labels/GAMEPLAY_KILL_XP_AMOUNT": "击杀经验",
       "/Lotus/Language/Labels/GAMEPLAY_DAMAGE_TO_POWER": "伤害转能量",
@@ -211,6 +215,8 @@ test("builds the WorldState codebook from official regions, Plus, and language t
   assert.equal(missionTypes["/Lotus/Language/Missions/MissionName_Racket"]?.index, 47);
   assert.equal(missionTypes["/Lotus/Language/Missions/MissionName_Mayhem"]?.index, 49);
   const factions = JSON.parse(String(output.find((f) => f.path === "worldstate/factions.json")?.content)) as Record<string, Record<string, unknown>>;
+  assert.equal(factions.FC_DAZANNAH?.nameZh, "污沼派达扎纳");
+  assert.equal(factions.FC_TAU_SENTIENT?.nameZh, "熔城溺亡党");
   assert.equal(factions.FC_GRINEER?.name, "Grineer");
   assert.equal(factions.FC_INFESTATION?.name, "Infested");
   assert.equal(factions.FC_INFESTATION?.nameKey, "/Lotus/Language/Game/Faction_InfestationUC");

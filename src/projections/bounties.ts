@@ -1,3 +1,4 @@
+import { reportSupplement } from "./supplement-audit.js";
 import type { DatasetFileInput } from "../domain/contracts.js";
 import { object, read } from "./identity.js";
 
@@ -30,6 +31,7 @@ export function supplementBountyChallenges(files: DatasetFileInput[], languages:
   });
   if (!bilingual(name) || !bilingual(description)) return files;
 
+  reportSupplement(challenge, "languages/en+zh: " + prefix + "_Name/_Desc", "Plus supplies challenge");
   const supplemented = { ...definitions, [challenge]: { name, description, ...(bilingual(flavour) ? { flavour } : {}) } };
   return files.map((file) => file === catalog ? {
     ...file,

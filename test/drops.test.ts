@@ -154,3 +154,20 @@ test("reward matching excludes same-name noninventory definitions, preserves sou
   // Both names stay indexed for sources; inventory narrowing is exclusive to reward slots.
   assert.equal(value.contexts.find((entry: any) => entry.category === "Resource Drops by Source").source.identityResolution, "ambiguous");
 });
+
+test("Bits 按包数展开，只有官方父子关系完整时才确认同名拾取物", () => {
+  const path = "/Lotus/Types/Gameplay/TauHighMoon/Pickups/HMSyndicateMedallion";
+  const item = { en: { name: "Coleoptera Lashalus" }, zh: { name: "拉沙利鞘翅虫" } };
+  for (const parentName of [path + "Base", "/Lotus/Other"]) {
+    const catalog = [clean("catalog/i18n/items.json", { [path + "A"]: item, [path + "Base"]: item }),
+      clean("resources/items.json", { [path + "A"]: { parentName }, [path + "Base"]: {} })];
+    const entries = ["5 X 10,000 Bits Cache", "Coleoptera Lashalus"].map(item => ({
+      category: "Missions", source: "Test", groups: [], item, chance: 50, rarity: "Common",
+    }));
+    const [file] = projectDropTables([raw("droptables/droptables.html", ""), clean("drop/test.json", entries)], catalog, []);
+    const rewards = JSON.parse(String(file!.content)).contexts[0].rewards;
+    assert.equal(rewards[0].item.currency, "bits");
+    assert.equal(rewards[0].item.quantity, 50000);
+    assert.equal(rewards[1].item.identityResolution, parentName === path + "Base" ? "unique" : "ambiguous");
+  }
+});

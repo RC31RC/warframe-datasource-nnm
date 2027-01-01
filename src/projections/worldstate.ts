@@ -1,3 +1,4 @@
+import { reportSupplement } from "./supplement-audit.js";
 import { createHash } from "node:crypto";
 import { LOCALES } from "../collectors/public-export.js";
 import type { DatasetFileInput } from "../domain/contracts.js";
@@ -78,6 +79,8 @@ export function projectWorldstateCodebook(
     const key = "code" in definition ? definition.code : definition.name;
     if (plusMissionCodes.has(definition.index) || Object.hasOwn(missionDefinitions, key)) continue;
     if (!langEn[definition.name] && !langZh[definition.name]) continue;
+    reportSupplement(key, "ExportRegions missionIndex=" + definition.index + " / " + definition.name,
+      "ExportMissionTypes supplies index or key");
     missionDefinitions[key] = { index: definition.index, name: definition.name };
   }
   for (const [key, value] of Object.entries(missionDefinitions)) {
@@ -122,6 +125,19 @@ export function projectWorldstateCodebook(
     };
   }
 
+  // Plus 未收录的 Tau 代码仅在官方双语键均存在时补齐。上游增加定义后自动停用。
+  for (const [directory, code, nameKey] of [
+    [factions, "FC_DAZANNAH", "/Lotus/Language/Factions/Faction_DazannahUC"],
+    [factions, "FC_TAU_SENTIENT", "/Lotus/Language/Factions/Faction_TauSentientUC"],
+    [syndicates, "TauFornaxSyndicate", "/Lotus/Language/TauFornaxSyndicate/TauFornaxSyndicateName"],
+  ] as const) {
+    const name = langEn[nameKey], nameZh = langZh[nameKey];
+    if (!directory[code] && name && nameZh) {
+      reportSupplement(code, "languages/en+zh: " + nameKey, "Plus supplies code");
+      directory[code] = { nameKey, name, nameEn: name, nameZh };
+    }
+  }
+
   // 两种官方语言可能先后发布。先合并身份，再以已有词典展开确知的任务索引。
   const nodeIds = new Set([...officialRegions.keys(), ...Object.keys(plusRegions)]);
   const missionCodes = indexEnumCodes(missionTypes);
@@ -143,6 +159,7 @@ export function projectWorldstateCodebook(
 
     const entry: JsonObject = {
       ...node,
+      ...(missionIndex !== undefined ? { missionIndex } : {}),
       ...(nameKey ? { nameKey } : {}),
       ...(systemKey ? { systemNameKey: systemKey } : {}),
       ...(missionNameKey ? { missionNameKey } : {}),

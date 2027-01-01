@@ -18,12 +18,12 @@ checkProductPaths(manifest.files.map(file => file.path));
 if (contract.buildId !== manifest.buildId) throw new Error("请先同步本批次的 Java 模型和表单标签");
 
 const sections: Record<string, string> = {
-  REGION: "systems[].nodes[] 按 uniqueName 或 nodeKey 定位，星系信息单独保留",
+  REGION: "systems[].nodes[] 按 uniqueName 定位，missionIndex 为官方任务编号，星系信息单独保留",
   RELIC: "relics[] 按 uniqueName 定位，另存未匹配行和质量统计",
   RIVEN_WEAPON: "weapons[] 按 uniqueName 定位，另存未关联的市场武器和统计",
   NIGHTWAVE: "challenges 按字典键，rewards 按 uniqueName 和数量去重，保留集团标识",
   DROP_TABLE: "contexts 按 poolId，regionResources 按 systemIndex，另存质量统计",
-  BOUNTY: "definitions 和 rewardPools 分组加字典键，奖池按阶段展开",
+  BOUNTY: "definitions 和 rewardPools 分组加字典键，奖池按集团和据点展开，等级指静态区间",
   ACTIVITY: "conquests 与 descents 的玩法分组加字典键，任务变体含父分组",
 };
 type Document = Record<string, unknown[] & Record<string, unknown>>;

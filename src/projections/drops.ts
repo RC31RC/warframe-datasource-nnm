@@ -1,3 +1,4 @@
+import { reportSupplement } from "./supplement-audit.js";
 import { createHash } from "node:crypto";
 import type { DatasetFileInput } from "../domain/contracts.js";
 import { canonicalIdentity, ordinaryCandidates } from "./identity.js";
@@ -32,6 +33,7 @@ type ItemIndexes = {
   evidence: RewardEvidenceIndex;
   byName: Map<string, Set<string>>;
   rewardIds: Set<string>;
+  parents: Map<string, string>;
   byIdentity: Map<string, { name: string; nameZh: string; iconUrl?: string }>;
 };
 
@@ -306,9 +308,12 @@ function itemReference(
   const countMatch = /^([\d,]+)\s*[xX]\s+(.+)$/u.exec(value.trim());
   let count = countMatch?.[1] ? Number(countMatch[1].replaceAll(",", "")) : undefined;
   let name = countMatch?.[2]?.trim() ?? value;
-  const currency = /^([\d,]+)\s+(Endo|Credits?(?: Cache)?)$/iu.exec(name);
+  const currency = /^([\d,]+)\s+(Endo|Bits Cache|Credits?(?: Cache)?)$/iu.exec(name);
   if (currency?.[1] && currency[2]) {
     const quantity = Number(currency[1].replaceAll(",", "")) * (count ?? 1);
+    // 官方掉落表的 X 表示包数，quantity 与 count 均为总面额，displayName 保留原文。
+    if (currency[2].toLowerCase() === "bits cache") return { kind: "currency", currency: "bits",
+      name: "Bits", nameZh: "位元币", count: quantity, quantity, displayName: value, identityResolution: "currency" };
     const endo = currency[2].toLowerCase() === "endo";
     return { kind: "currency", currency: endo ? "endo" : "credits", name: endo ? "Endo" : "Credits",
       nameZh: endo ? "内融核心" : "现金", count: quantity, quantity, displayName: value, identityResolution: "currency" };
@@ -356,6 +361,14 @@ function itemReference(
       ...(count === undefined ? {} : { count }),
     };
   }
+  // Tau 拾取物共用父类名称。只在候选恰好是这对父子且官方继承链仍成立时选具体物品。
+  const medallion = "/Lotus/Types/Gameplay/TauHighMoon/Pickups/HMSyndicateMedallion";
+  if (row && candidates.length === 2 && candidates.includes(medallion + "A") && candidates.includes(medallion + "Base")
+      && indexes.parents.get(medallion + "A") === medallion + "Base") {
+    candidates = [medallion + "A"];
+    reportSupplement(medallion + "A", "ExportResources: exact parent " + medallion + "Base", "unique drop identity");
+    resolutionBasis = "verified_concrete_medallion";
+  }
   const uniqueName = candidates.length === 1 ? candidates[0] : undefined;
   const details = uniqueName ? indexes.byIdentity.get(uniqueName) : undefined;
   return {
@@ -381,6 +394,7 @@ function buildItemIndexes(catalogFiles: DatasetFileInput[]): ItemIndexes {
   const catalog = asObject(JSON.parse(asText(file.content)) as unknown, ITEM_I18N);
   const indexes = new Map<string, Set<string>>();
   const details = new Map<string, { name: string; nameZh: string; iconUrl?: string }>();
+  const parents = new Map<string, string>();
   const rewardIds = new Set<string>();
   for (const candidate of catalogFiles) {
     if (candidate.stage !== "cleaned" || !/^(?:catalog\/(?:equipment|upgrades|craft)\/|(?:equipment|upgrades|crafting|resources|cosmetics|quests|companions|commerce)\/)/u.test(candidate.path)) continue;
@@ -390,6 +404,7 @@ function buildItemIndexes(catalogFiles: DatasetFileInput[]): ItemIndexes {
       if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
       const record = raw as JsonObject;
       const id = text(record, "uniqueName") ?? key;
+      if (candidate.path === "resources/items.json" && typeof record.parentName === "string") parents.set(id, record.parentName);
       if (id.startsWith("/Lotus/")) rewardIds.add(id);
       if (Array.isArray(record.identityAliases)) for (const alias of record.identityAliases) if (typeof alias === "string") rewardIds.add(alias);
     }
@@ -450,7 +465,7 @@ function buildItemIndexes(catalogFiles: DatasetFileInput[]): ItemIndexes {
       if (signatures.every((signature) => signature === signatures[0])) indexes.set(name, new Set([[...ids].sort()[0] as string]));
     }
   }
-  return { byName: indexes, byIdentity: details, rewardIds, evidence: rewardEvidence(catalogFiles) };
+  return { byName: indexes, byIdentity: details, rewardIds, parents, evidence: rewardEvidence(catalogFiles) };
 }
 
 function buildTranslationIndex(languagesFiles: DatasetFileInput[]): Map<string, string> {

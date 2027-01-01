@@ -1,3 +1,4 @@
+import { reportSupplement } from "./supplement-audit.js";
 import type { DatasetFileInput } from "../domain/contracts.js";
 import { object, read } from "./identity.js";
 
@@ -13,6 +14,7 @@ export function supplementCreditBundles(plus: DatasetFileInput[], languages: Dat
   return plus.map((file) => {
     if (file.path !== "plus/creditbundles.json" || file.stage !== "cleaned") return file;
     const root = object(read(file)), existing = object(root[id]);
+    if (!existing.name) reportSupplement(id, "Currency language key: " + key, "Plus supplies name");
     const entry = { uniqueName: id, name: key, nameKey: key,
       ...(nameEn ? { nameEn } : {}), ...(nameZh ? { nameZh } : {}), ...existing,
       definitionStatus: typeof existing.credits === "number" ? "complete" : "localized_definition_only" };

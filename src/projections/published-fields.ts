@@ -1,3 +1,4 @@
+import { resolveProductRelations } from "./product-relations.js";
 import { createHash } from "node:crypto";
 import type { DatasetFileInput } from "../domain/contracts.js";
 import { canonicalProductPath } from "../publish/product-layout.js";
@@ -157,15 +158,15 @@ const itemName = ["item__nameEn", "item__name"] as const;
 const sourceName = ["source__nameEn", "source__name"] as const;
 const nestedRules = new Map<string, readonly NestedRule[]>([
   ["RECIPE", [["ingredients", [itemName, ["item__uniqueName", "ItemType"]]]]],
-  ["DROP_TABLE", [["contexts", [sourceName]], ["rewards", [itemName]], ["resources", [itemName]]]],
+  ["DROP_TABLE", [["*", [english]], ["contexts", [sourceName]], ["rewards", [itemName]], ["resources", [itemName]]]],
   ["BOUNTY", [["*", [sourceName]], ["rewards", [itemName]]]],
-  ["RELIC", [["rewards", [itemName]], ["dropTableEntries", [itemName]], ["rotations", [itemName]]]],
+  ["RELIC", [["*", [english, description]], ["rewards", [itemName]], ["dropTableEntries", [itemName]], ["rotations", [itemName]]]],
   ["KEYS", [["rotations", [itemName]]]],
-  ["REGION", [["rotations", [itemName]], ["resources", [itemName]]]],
+  ["REGION", [["*", [english, ["nodeKey", "uniqueName"], ["missionNameEn", "missionName"]]], ["rotations", [itemName]], ["resources", [itemName]]]],
   ["ENEMY", [["avatarTypes", [["reference__nameEn", "reference__name"]]]]],
   ["RIVEN_WEAPON", [["marketListings", [["recordKey", "slug"], ["url_name", "slug"]]]]],
-  ["ARCHWING", [["abilities", [identity]]]],
-  ["WARFRAME", [["abilities", [identity]]]],
+  ["ARCHWING", [["abilities", [identity, english, description]]]],
+  ["WARFRAME", [["abilities", [identity, english, description]]]],
 ]);
 
 /** 同步在离线维护目录中列出已合并的嵌套字段及对应的保留字段。 */
@@ -186,7 +187,7 @@ export function checkProductPaths(paths: readonly string[]): void {
 
 export function prepareProducts(files: DatasetFileInput[]): DatasetFileInput[] {
   checkProductPaths(files.map(file => file.path));
-  return files.map(reducePublishedFields);
+  return resolveProductRelations(files).map(reducePublishedFields);
 }
 
 function isRow(value: unknown): value is Row {

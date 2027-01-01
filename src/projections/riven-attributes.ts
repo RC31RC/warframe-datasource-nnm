@@ -1,5 +1,13 @@
+import { reportSupplement } from "./supplement-audit.js";
 import type { DatasetFileInput } from "../domain/contracts.js";
 import { object, read } from "./identity.js";
+
+const meleeTags = new Map([
+  ["WeaponDamageAmountMod", "WeaponMeleeDamageMod"],
+  ["WeaponFactionDamageCorpus", "WeaponMeleeFactionDamageCorpus"],
+  ["WeaponFactionDamageGrineer", "WeaponMeleeFactionDamageGrineer"],
+  ["WeaponFactionDamageInfested", "WeaponMeleeFactionDamageInfested"],
+]);
 
 /** Join stable official tags, preserving each weapon class's signed numeric parameters. */
 export function enrichRivenAttributes(files: DatasetFileInput[], definitions: DatasetFileInput[]): DatasetFileInput[] {
@@ -21,11 +29,24 @@ export function enrichRivenAttributes(files: DatasetFileInput[], definitions: Da
     if (file.stage !== "cleaned" || file.path !== "market/riven-attributes.json") return file;
     const records = (read(file) as unknown[]).map((raw) => {
       const record = object(raw), i18n = object(record.i18n), en = object(i18n.en);
-      const entries = byTag.get(String(record.gameRef)) ?? [];
+      const entries = [...(byTag.get(String(record.gameRef)) ?? [])];
+      // WM 将普通与近战伤害合并。以原始 tag 为准，只从同批官方定义补缺少的类别。
+      const meleeTag = meleeTags.get(String(record.gameRef));
+      if (meleeTag && entries.length && !record.search_only && !record.searchOnly) {
+        const alternatives = byTag.get(meleeTag) ?? [];
+        for (const alternate of alternatives) {
+          const sameClass = (entry: Record<string, unknown>) => entry.rivenUniqueName === alternate.rivenUniqueName;
+          if (alternate.rivenUniqueName && !entries.some(sameClass) && alternatives.filter(sameClass).length === 1) {
+            reportSupplement(String(record.slug), meleeTag + " / " + String(alternate.rivenUniqueName),
+              "primary tag supplies this class");
+            entries.push(alternate);
+          }
+        }
+      }
       const templates = [...new Set(entries.flatMap((entry) => (entry.upgradeValues as unknown[]).map((value) => object(value).locTagZh)).filter((value): value is string => typeof value === "string" && !!value))];
       const chinese = templates.map((value) => value.replace(/\|val\|\s*%?\s*/gu, "").replace(/<[^>]*>/gu, "").trim());
       const name = typeof en.name === "string" ? en.name : String(record.effect ?? record.slug);
-      const nameZh = chinese[0] ?? "";
+      const nameZh = (chinese[0] ?? "").replace(/^[+＋−-]?\s*(?:\|(?:stat\d+|status|val)\|\s*[%％]?\s*)?/iu, "");
       // Placeholder images carry no attribute information; publish their status explicitly.
       const locales = Object.fromEntries(Object.entries(i18n).map(([locale, rawValue]) => {
         const value = { ...object(rawValue) };

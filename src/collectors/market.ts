@@ -72,7 +72,7 @@ export function extractAttributes(value: unknown): Record<string, unknown>[] {
       negative_only: source.negativeOnly === true,
       positive_is_negative: source.positiveIsNegative === true,
       prefix: typeof source.prefix === "string" ? source.prefix : "",
-      search_only: false,
+      search_only: source.searchOnly === true,
       suffix: typeof source.suffix === "string" ? source.suffix : "",
       units: typeof source.unit === "string" ? source.unit : "",
       exclusive_to: Array.isArray(exclusiveTo) ? JSON.stringify(exclusiveTo) : "",
