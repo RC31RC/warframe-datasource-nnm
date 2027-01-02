@@ -97,19 +97,6 @@ export function linkSubMods(listings: Row[], catalog: Row): void {
   }
 }
 
-/** 静态计数在双语展开后写入，原始语言键保留，动态友军、颜色标记留给对应场景。 */
-export function challengeDescriptions(challenges: Row, countField: string): void {
-  for (const value of Object.values(challenges)) {
-    const row = object(value);
-    const count = row[countField];
-    if (typeof count !== "number" || !Number.isFinite(count)) continue;
-    for (const key of ["descriptionEn", "descriptionZh"]) {
-      const text = row[key];
-      if (typeof text === "string") row[key] = text.replaceAll("|COUNT|", String(count));
-    }
-  }
-}
-
 /** 遗物仅保留百分比。不同作用域的触发率和无法确认的原文继续独立保留。 */
 export function relicPercentages(value: unknown): void {
   if (Array.isArray(value)) return value.forEach(relicPercentages);

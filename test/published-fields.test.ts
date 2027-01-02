@@ -67,3 +67,17 @@ test("引用和材料的路径或名称出现分歧时停止，输出所在字�
   } });
   assert.throws(() => reducePublishedFields(animal), /conservation__itemReferences\[0\].*nameEn differs/);
 });
+
+test("只规范物品字段与数组，不改挑战占位符、原始数据和图片路径", () => {
+  const store = "/Lotus/StoreItems/Types/Test";
+  const item = "/Lotus/Types/Test";
+  const row = { descriptionZh: "击杀 |COUNT| 名敌人", requiredCount: 5, descriptionEn: "|ALLY| × |COUNT|",
+    icon: "/Lotus/Interface/Icons/StoreItems/Icon.png", note: store };
+  const original = product("progression/challenges.json", { key: { ...row, countedRewards: [{ StoreItem: store }],
+    missionReward__items: [store, item], itemReferences: [{ uniqueName: store }] } });
+  const reduced = reducePublishedFields(original);
+  assert.deepEqual(JSON.parse(String(reduced.content)).key, { ...row, countedRewards: [{ StoreItem: item }],
+    missionReward__items: [item, item], itemReferences: [{ uniqueName: item }] });
+  assert.equal(reducePublishedFields(reduced), reduced);
+  assert.equal(reducePublishedFields({ ...original, stage: "raw" }).content, original.content);
+});

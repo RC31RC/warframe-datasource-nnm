@@ -1,4 +1,4 @@
-import { challengeDescriptions, hexAllies, levelSources, linkSubMods, marketPolarities, relicPercentages, rewardDecks, separateNameIcons } from "./static-facts.js";
+import { hexAllies, levelSources, linkSubMods, marketPolarities, relicPercentages, rewardDecks, separateNameIcons } from "./static-facts.js";
 import { reportSupplement } from "./supplement-audit.js";
 import { createHash } from "node:crypto";
 import type { DatasetFileInput } from "../domain/contracts.js";
@@ -103,14 +103,6 @@ export function resolveProductRelations(files: DatasetFileInput[]): DatasetFileI
       case "rewards/relics.json":
         product = read(file);
         relicPercentages(product);
-        break;
-      case "progression/challenges.json":
-        product = read(file);
-        challengeDescriptions(object(product), "requiredCount");
-        break;
-      case "progression/nightwave.json":
-        product = read(file);
-        challengeDescriptions(object(object(product).challenges), "required");
         break;
       case "reference/text-icons.json":
         product = read(file);

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { challengeDescriptions, hexAllies, levelSources, linkSubMods, marketPolarities,
+import { hexAllies, levelSources, linkSubMods, marketPolarities,
   relicPercentages, rewardDecks, separateNameIcons } from "../src/projections/static-facts.js";
 
 test("同档轮换与四阶段规则独立，隔离库不套用普通赏金分组", () => {
@@ -26,13 +26,7 @@ test("等级分表只关联唯一译名，不覆盖已有翻译", () => {
   assert.equal("baseSourceZh" in conflict, false);
 });
 
-test("挑战只展开已知数量。遗物双单位不同则拒绝发布", () => {
-  const value = { descriptionZh: "|ALLY| × |COUNT|", descriptionEn: "|COUNT|" };
-  const data = { one: { ...value, required: 15 }, two: { ...value } };
-  challengeDescriptions(data, "required");
-  assert.equal(data.one.descriptionZh, "|ALLY| × 15");
-  assert.equal(data.one.descriptionEn, "15");
-  assert.deepEqual(data.two, value);
+test("遗物双单位不同则拒绝发布", () => {
   const relic = [{ probability: 0.125, dropChancePercent: 12.5, activationProbability: 0.5 }];
   relicPercentages(relic);
   assert.deepEqual(relic, [{ dropChancePercent: 12.5, activationProbability: 0.5 }]);

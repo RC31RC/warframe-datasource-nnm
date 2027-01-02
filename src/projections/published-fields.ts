@@ -1,7 +1,14 @@
+import { canonicalIdentity } from "./identity.js";
 import { resolveProductRelations } from "./product-relations.js";
 import { createHash } from "node:crypto";
 import type { DatasetFileInput } from "../domain/contracts.js";
 import { canonicalProductPath } from "../publish/product-layout.js";
+
+// 最后统一物品引用，避免改变采集阶段的原始键、文本和资源 URL。数组元素沿用所属字段。
+const storePrefix = "/Lotus/StoreItems/";
+const itemFields = new Set(["StoreItem", "storeItem", "initiationReward", "storeItemReward", "uniqueName",
+  "type", "item__uniqueName", "rewardName", "itemType", "itemsToGiveWhenTriggered", "missionReward__items",
+  "giftingBonus", "typeName"]);
 
 type Row = Record<string, unknown>;
 type Rule = readonly [duplicate: string, canonical: string];
@@ -201,7 +208,7 @@ export function reducePublishedFields(file: DatasetFileInput): DatasetFileInput 
   const rootRules = products.get(path)?.merge;
   const content = String(file.content);
   const domain = products.get(path)?.domain;
-  if (!domain || (!rootRules && !nestedRules.has(domain) && !content.includes('itemReferences"'))) return file;
+  if (!domain || (!rootRules && !nestedRules.has(domain) && !content.includes(storePrefix) && !content.includes('itemReferences"'))) return file;
   const document: unknown = JSON.parse(content);
   let changed = false;
   function merge(row: unknown, fields: readonly Rule[], location: string): void {
@@ -216,11 +223,21 @@ export function reducePublishedFields(file: DatasetFileInput): DatasetFileInput 
     }
   }
 
+  function normalizeItem(value: unknown, field: string): unknown {
+    if (typeof value !== "string" || !value.startsWith(storePrefix) || !itemFields.has(field)) return value;
+    if (value.length === storePrefix.length || value.includes(" ")) throw new Error(path + ": invalid store item " + field);
+    changed = true;
+    return canonicalIdentity(value);
+  }
+
   // 只处理已核对的嵌套投影。保留未解析奖励、语言键、原始概率和有独立含义的翻译。
   const nested = nestedRules.get(domain);
   function visitReferences(value: unknown, parent: string, location: string): void {
     if (Array.isArray(value)) {
-      value.forEach((child, index) => visitReferences(child, parent, `${location}[${index}]`));
+      value.forEach((child, index) => {
+        if (typeof child === "string") value[index] = normalizeItem(child, parent);
+        else visitReferences(child, parent, `${location}[${index}]`);
+      });
     } else if (isRow(value)) {
       if (parent === "itemReferences" || parent.endsWith("__itemReferences")) merge(value, [english], location);
       if (nested) {
@@ -229,7 +246,8 @@ export function reducePublishedFields(file: DatasetFileInput): DatasetFileInput 
         }
       }
       for (const [key, child] of Object.entries(value)) {
-        if (child !== null && typeof child === "object") visitReferences(child, key, location + "/" + key);
+        if (typeof child === "string") value[key] = normalizeItem(child, key);
+        else if (child !== null && typeof child === "object") visitReferences(child, key, location + "/" + key);
       }
     }
   }
@@ -244,5 +262,5 @@ export function reducePublishedFields(file: DatasetFileInput): DatasetFileInput 
   const encoded = JSON.stringify(document, null, 2) + "\n";
   return { ...file, content: encoded, source: { ...file.source,
     upstreamRevision: createHash("sha256").update(encoded).digest("hex"),
-    transformer: "warframe-datasource-nnm/published-fields@1" } };
+    transformer: "warframe-datasource-nnm/published-fields@2" } };
 }
