@@ -145,3 +145,15 @@ test("new website ability tabs map exactly to corresponding video panels and rej
   assert.deepEqual(result.abilities, [{ iconAsset: "/Lotus/AbilityA.png", imageUrl: "https://www-static.warframe.com/a.jpg", videoUrl: "https://www-static.warframe.com/a.webm" }, { iconAsset: "/Lotus/AbilityB.png", imageUrl: "https://www-static.warframe.com/b.jpg", videoUrl: "https://www-static.warframe.com/b.webm" }]);
   assert.equal(pageMedia(icons + '<div class="WarframeAbilityGrid-videos">' + panel("a") + '</div>').abilities.length, 0);
 });
+
+test("only verified Conquest templates receive fixed parameters", () => {
+  const key = "/Lotus/Language/Conquest/PersonalMod_RangeDebuff";
+  const project = (description: string) => {
+    const [result] = projectActivityDefinitions([
+      file("languages/en.json", { [key]: "Shortened Reach", [key + "_Desc"]: "Ability range reduced by |val|%." }),
+      file("languages/zh.json", { [key]: "咫尺之限", [key + "_Desc"]: description })]);
+    return JSON.parse(String(result!.content)).conquests.personalModifiers.RangeDebuff;
+  };
+  assert.equal(project("技能范围减少 |val|%。").descriptionZh, "技能范围减少 50%。");
+  assert.equal(project("技能范围减少 30%。").descriptionZh, "技能范围减少 30%。");
+});

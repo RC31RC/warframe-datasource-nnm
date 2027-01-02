@@ -2,6 +2,14 @@ import type { DatasetFileInput } from "../domain/contracts.js";
 import { object, read } from "./identity.js";
 
 type Obj = Record<string, unknown>;
+// Verified fixed parameters (Warframe patch notes). Preserve changed templates and the raw language dictionary.
+const personalParameters = new Map<string, readonly [string, string, string]>([
+  ["RangeDebuff", ["Ability range reduced by |val|%.", "技能范围减少 |val|%。", "50"]], // 44.0.0
+  ["AoeDebuff", ["Blast radius of weapons with radial attacks is set to |val|m.", "具有范围攻击的武器爆炸半径固定为 |val| 米。", "3"]], // 44.0.0
+  ["ShieldDelay", ["Shield recharge delay increased |val|%.", "护盾充能延迟增加 |val|%。", "500"]], // 38.5.0
+  ["TimeDilation", ["Ability durations reduced by |val|%.", "技能持续时间减少 |val|%。", "50"]], // 36.0.0
+] as const);
+
 /** Exact client key families; ambiguous names stay in separate activity namespaces. */
 export function projectActivityDefinitions(languages: DatasetFileInput[]): DatasetFileInput[] {
   const enFile = languages.find((file) => file.path === "languages/en.json"), zhFile = languages.find((file) => file.path === "languages/zh.json");
@@ -17,7 +25,14 @@ export function projectActivityDefinitions(languages: DatasetFileInput[]): Datas
     const con = /^\/Lotus\/Language\/Conquest\/Condition_([A-Za-z0-9]+)$/u.exec(key)?.[1];
     if (con) condition[con] = entry(key);
     const personal = /^\/Lotus\/Language\/Conquest\/PersonalMod_([A-Za-z0-9]+)$/u.exec(key)?.[1];
-    if (personal) personalModifiers[personal] = entry(key);
+    if (personal) {
+      const modifier = entry(key), parameter = personalParameters.get(personal);
+      if (parameter && modifier.descriptionEn === parameter[0] && modifier.descriptionZh === parameter[1]) {
+        modifier.descriptionEn = parameter[0].replace("|val|", parameter[2]);
+        modifier.descriptionZh = parameter[1].replace("|val|", parameter[2]);
+      }
+      personalModifiers[personal] = modifier;
+    }
     const variant = /^\/Lotus\/Language\/Conquest\/MissionVariant_(LabConquest|HexConquest)_([A-Za-z0-9]+)$/u.exec(key);
     if (variant) { const namespace = variants[variant[1]!] ?? {}; object(namespace)[variant[2]!] = entry(key); variants[variant[1]!] = namespace; }
     const challenge = /^\/Lotus\/Language\/CircleOfHell\/CoHChallenge([A-Za-z0-9]+)$/u.exec(key)?.[1];

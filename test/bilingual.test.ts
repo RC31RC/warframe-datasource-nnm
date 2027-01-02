@@ -97,3 +97,14 @@ test("the final split keeps publisher provenance references resolvable through e
     await rm(temporary, { recursive: true, force: true });
   }
 });
+
+test("collapse only fully duplicated bilingual rank suffixes", () => {
+  const rank = (en: string[], zh: string[]) => ({ stats__stats: en, statsZh__stats: zh });
+  const ranks = [rank(["A\r\nB\r\nC", "B", "C"], ["甲\n乙\n丙", "乙", "丙"]),
+    rank(["A\nB", "B"], ["甲\n乙", "丙"]), rank(["A\nB", "B"], []),
+    rank(["A", "A"], ["甲", "甲"]), rank(["A\nB", "B", "C"], ["甲\n乙", "乙", "丙"])];
+  const path = "upgrades/arcanes.json";
+  const output = values(finalizeBilingualProducts([file(path, [{ ranks }])]))[path][0].ranks;
+  assert.deepEqual(output[0].stats, [{ lineIndex: 0, text: "A\r\nB\r\nC", zhText: "甲\n乙\n丙" }]);
+  assert.deepEqual(output.map((row: { stats: unknown[] }) => row.stats.length), [1, 2, 2, 2, 3]);
+});

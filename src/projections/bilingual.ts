@@ -112,6 +112,22 @@ function inlineLocales(record: Obj, field: "i18n" | "translations", context: str
   return next;
 }
 
+/** Only collapse a complete bilingual suffix already present in this rank's first block. */
+function rankEffects(lines: Obj[]): Obj[] {
+  const [first, ...tail] = lines;
+  if (!first || !tail.length) return lines;
+  const repeated = ["text", "zhText"].every((field) => {
+    const block = first[field];
+    if (typeof block !== "string") return false;
+    const parts = block.split(/\r?\n/u);
+    return parts.length > tail.length && tail.every((line, index) => {
+      const value = line[field];
+      return typeof value === "string" && value.trim() && parts[parts.length - tail.length + index] === value;
+    });
+  });
+  return repeated ? [first] : lines;
+}
+
 function visit(value: unknown, file: string, path = "$"): unknown {
   if (Array.isArray(value)) return value.map((row) => visit(row, file, `${path}[]`));
   if (!object(value)) return value;
@@ -121,7 +137,8 @@ function visit(value: unknown, file: string, path = "$"): unknown {
   if (Object.hasOwn(record, "translations")) record = inlineLocales(record, "translations", `${file}:${path}`);
   if (STATS_PRODUCTS.has(file) && (Object.hasOwn(record, "stats__stats") || Object.hasOwn(record, "statsZh__stats"))) {
     if (Object.hasOwn(record, "stats")) throw new Error(`${file}:${path}: stats field collision`);
-    record.stats = bilingualLines(record.stats__stats, record.statsZh__stats, `${file}:${path}`);
+    const lines = bilingualLines(record.stats__stats, record.statsZh__stats, `${file}:${path}`);
+    record.stats = path.endsWith(".ranks[]") ? rankEffects(lines) : lines;
     delete record.stats__stats; delete record.statsZh__stats;
   }
   return record;
