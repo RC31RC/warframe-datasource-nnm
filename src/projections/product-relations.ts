@@ -1,3 +1,4 @@
+import { challengeDescriptions, hexAllies, levelSources, linkSubMods, marketPolarities, relicPercentages, rewardDecks, separateNameIcons } from "./static-facts.js";
 import { reportSupplement } from "./supplement-audit.js";
 import { createHash } from "node:crypto";
 import type { DatasetFileInput } from "../domain/contracts.js";
@@ -85,6 +86,40 @@ export function resolveProductRelations(files: DatasetFileInput[]): DatasetFileI
     const path = canonicalProductPath(file.path);
     let product: unknown;
     switch (path) {
+      case "reference/item-localizations.json":
+      case "equipment/weapons.json":
+      case "equipment/archwings.json":
+      case "items/misc-items.json":
+        product = read(file);
+        separateNameIcons(Array.isArray(product) ? rows(product) : Object.values(object(product)).map(object));
+        break;
+      case "rewards/reward-pools.json":
+        product = rewardDecks(object(read(file)));
+        break;
+      case "rewards/drop-tables.json":
+        product = read(file);
+        levelSources(rows(object(product).contexts));
+        break;
+      case "rewards/relics.json":
+        product = read(file);
+        relicPercentages(product);
+        break;
+      case "progression/challenges.json":
+        product = read(file);
+        challengeDescriptions(object(product), "requiredCount");
+        break;
+      case "progression/nightwave.json":
+        product = read(file);
+        challengeDescriptions(object(object(product).challenges), "required");
+        break;
+      case "reference/text-icons.json":
+        product = read(file);
+        marketPolarities(object(product));
+        break;
+      case "worldstate/activities.json":
+        product = read(file);
+        object(product).bounties__allies = hexAllies(object(load("reference/language-strings.json")));
+        break;
       case "rewards/bounties.json": {
         const language = object(load("reference/language-strings.json"));
         product = read(file);
@@ -94,6 +129,8 @@ export function resolveProductRelations(files: DatasetFileInput[]): DatasetFileI
       }
       case "market/trade-items.json":
         product = read(file);
+        linkSubMods(rows(product), object(load("reference/item-localizations.json")));
+        separateNameIcons(rows(product));
         linkRelics(rows(object(load("rewards/relics.json")).relics), rows(product));
         break;
       case "upgrades/riven-weapons.json": {
@@ -110,8 +147,10 @@ export function resolveProductRelations(files: DatasetFileInput[]): DatasetFileI
       default: return file;
     }
     const content = JSON.stringify(product, null, 2) + "\n";
-    return { ...file, content, source: { ...file.source,
+    const recordCount = path === "worldstate/activities.json"
+      ? (file.recordCount ?? 0) + Object.keys(object(object(product).bounties__allies)).length : file.recordCount;
+    return { ...file, content, ...(recordCount === undefined ? {} : { recordCount }), source: { ...file.source,
       upstreamRevision: createHash("sha256").update(content).digest("hex"),
-      transformer: "warframe-datasource-nnm/product-relations@1" } };
+      transformer: "warframe-datasource-nnm/product-relations@2" } };
   });
 }

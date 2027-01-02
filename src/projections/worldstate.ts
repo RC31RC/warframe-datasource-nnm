@@ -100,13 +100,14 @@ export function projectWorldstateCodebook(
   for (const [key, rawValue] of Object.entries(plusFactions)) {
     const value = asObject(rawValue, `faction ${key}`);
     const nameKey = text(value, "name") ?? "";
-    const name = translate(nameKey, langEn);
+    const alternate = nameKey.replace("/Language/Game/Faction_", "/Language/Factions/Faction_");
+    const name = langEn[nameKey] || translate(alternate in langEn ? alternate : nameKey, langEn);
     factions[key] = {
       ...value,
       ...(nameKey ? { nameKey } : {}),
       name,
       nameEn: name,
-      nameZh: translate(nameKey, langZh),
+      nameZh: langZh[nameKey] || translate(alternate in langZh ? alternate : nameKey, langZh),
     };
   }
 
